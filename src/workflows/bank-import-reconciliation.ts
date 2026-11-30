@@ -132,6 +132,7 @@ export async function bankImportReconciliationWorkflow(force: boolean, trigger: 
     });
 
     const completed = await finalizeReconciliation(preparation, mailboxResults, matching);
+    await queueEvidenceImages();
     if (completed.status === 'completed') {
       await deliverRentManagementAlert(preparation.runId);
     }
@@ -446,4 +447,15 @@ async function recordAlertOutcome(runId: string, result: { state: string; sent: 
     ...data.reconciliation_summary, managementAlert: { ...result, checkedAt: new Date().toISOString() },
   } }).eq('id', runId);
   if (updateError) throw new Error('Cannot persist alert monitoring state');
+}
+
+
+async function queueEvidenceImages() {
+  "use step";
+  try {
+    const {start}=await import('workflow/api');
+    const {bankEvidenceMaintenanceWorkflow}=await import('./bank-evidence-maintenance');
+    await start(bankEvidenceMaintenanceWorkflow,[]);
+    console.log('[bank-reconciliation] preview generation queued after durable import');
+  } catch { console.warn('[bank-reconciliation] preview enqueue failed; daily maintenance will recover'); }
 }

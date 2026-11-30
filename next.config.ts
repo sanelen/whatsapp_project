@@ -20,7 +20,12 @@ const nextConfig: NextConfig = {
   },
   // Keep document parsers out of the server bundle. `pdf-parse`/`pdfjs-dist`
   // break when bundled and must be required at runtime from node_modules.
+  outputFileTracingIncludes: {
+    '/api/monthly-payments/evidence': ['./node_modules/pdfjs-dist/standard_fonts/**/*'],
+    '/.well-known/workflow/v1/step': ['./node_modules/pdfjs-dist/standard_fonts/**/*'],
+  },
   serverExternalPackages: [
+    '@napi-rs/canvas',
     'pdf-parse',
     'pdfjs-dist',
     'mammoth',

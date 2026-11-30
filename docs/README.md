@@ -81,6 +81,8 @@ is now the visual reference, not a separate competing plan.
 
 ## Full flow reviews
 
+- [Proof image repair and retention](reviews/full-flow-review-2026-11-30-proof-image-repair.md)
+
 - [Room payment review — 30 November 2026](reviews/full-flow-review-2026-11-30-room-review.md)
 
 - [West Rich statement intake — 2026-11-26](./reviews/full-flow-review-2026-11-26-west-rich-statements.md) — scoped account 4079 source, encrypted originals, overlap dedupe and missing-November evidence boundary.

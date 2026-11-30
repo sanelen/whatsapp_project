@@ -4,6 +4,10 @@
     {
       "path": "/api/monthly-payments/import/reconcile",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/monthly-payments/evidence-maintenance",
+      "schedule": "30 2 * * *"
     }
   ]
 }

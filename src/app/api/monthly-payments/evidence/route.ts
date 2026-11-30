@@ -9,15 +9,15 @@ export async function GET(request: NextRequest) {
   if (!await getApiUser()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: privateHeaders });
   const id = request.nextUrl.searchParams.get('referenceId') ?? '';
   const mode = request.nextUrl.searchParams.get('mode') ?? 'metadata';
-  if (!/^[a-f0-9-]{36}$/i.test(id) || !['metadata', 'preview', 'original'].includes(mode)) {
+  if (!/^[a-f0-9-]{36}$/i.test(id) || !['metadata', 'preview', 'page', 'original'].includes(mode)) {
     return NextResponse.json({ error: 'Valid payment reference and evidence mode required' }, { status: 400, headers: privateHeaders });
   }
   try {
     if (mode === 'metadata') return NextResponse.json({ data: await paymentEvidenceMetadata(id) }, { headers: privateHeaders });
-    const bytes = await paymentEvidenceBytes(id, mode as 'preview' | 'original');
+    const bytes = await paymentEvidenceBytes(id, mode as 'preview' | 'page' | 'original', request.nextUrl.searchParams.get('temporary') === 'true');
     return new NextResponse(new Uint8Array(bytes), { headers: { ...privateHeaders,
-      'Content-Type': mode === 'preview' ? 'image/png' : 'application/pdf',
-      'Content-Disposition': `inline; filename="payment-evidence.${mode === 'preview' ? 'png' : 'pdf'}"`,
+      'Content-Type': mode === 'original' ? 'application/pdf' : 'image/webp',
+      'Content-Disposition': `inline; filename="payment-evidence.${mode === 'original' ? 'pdf' : 'webp'}"`,
       'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN',
     } });
   } catch (error) {
