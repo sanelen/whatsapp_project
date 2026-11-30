@@ -81,6 +81,8 @@ is now the visual reference, not a separate competing plan.
 
 ## Full flow reviews
 
+- [Multiple room payments — 30 November 2026](./reviews/full-flow-review-2026-11-30-multiple-room-payments.md) — individual instalments, separate deposit ledger and independent protected review.
+
 - [Proof image repair and retention](reviews/full-flow-review-2026-11-30-proof-image-repair.md)
 
 - [Room payment review — 30 November 2026](reviews/full-flow-review-2026-11-30-room-review.md)

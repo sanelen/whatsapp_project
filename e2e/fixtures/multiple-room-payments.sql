@@ -1,0 +1,30 @@
+begin;
+do $$
+declare org uuid; prop uuid; unit uuid; per uuid; first_ref uuid; topup uuid; deposit_ref uuid; version text; result jsonb; old_digest text;
+begin
+  select md5(jsonb_agg(to_jsonb(p) order by id)::text) into old_digest from public.payment_references p;
+  insert into public.organizations(name) values('Isolated multiple receipt fixture') returning id into org;
+  insert into public.properties(organization_id,name) values(org,'Fixture property') returning id into prop;
+  insert into public.property_units(property_id,label,rent_amount,occupancy_status) values(prop,'Fixture room',2400,'occupied') returning id into unit;
+  insert into public.unit_payment_periods(unit_id,period_start,expected_amount,due_date) values(unit,'2026-12-01',2400,'2026-12-08') returning id into per;
+  insert into public.payment_references(organization_id,property_id,unit_id,unit_payment_period_id,reference,amount,received_at) values(org,prop,unit,per,'FIRST INSTALMENT',2200,'2026-11-26') returning id into first_ref;
+  result:=public.confirm_reviewed_payment(first_ref,public.payment_review_version(first_ref),'isolated fixture');
+  assert result->>'persistedStatus'='partial','Earlier partial receipt incorrectly settled rent';
+  insert into public.payment_references(organization_id,property_id,unit_id,unit_payment_period_id,reference,amount,received_at) values(org,prop,unit,per,'TOP UP',200,'2026-11-29') returning id into topup;
+  version:=public.payment_review_version(topup);
+  insert into public.payment_references(organization_id,property_id,unit_id,unit_payment_period_id,reference,amount,received_at) values(org,prop,unit,per,'DEPOSIT ONLY',1800,'2026-11-29') returning id into deposit_ref;
+  insert into public.deposit_contributions(organization_id,property_id,unit_id,unit_payment_period_id,payment_reference_id,amount) values(org,prop,unit,per,deposit_ref,1800);
+  begin perform public.confirm_reviewed_payment(topup,version,'fixture'); raise exception 'stale sibling accepted'; exception when others then if sqlerrm='stale sibling accepted' then raise; end if; end;
+  result:=public.confirm_reviewed_payment(deposit_ref,public.payment_review_version(deposit_ref),'isolated fixture');
+  assert not (select signed_off from public.payment_references where id=topup),'Deposit confirmation confirmed another receipt';
+  assert (select sum(r.amount-coalesce((select sum(d.amount) from public.deposit_contributions d where d.payment_reference_id=r.id and d.reversed_at is null),0)) from public.payment_references r where r.unit_payment_period_id=per and r.signed_off)=2200,'Deposit reduced rent owing';
+  result:=public.confirm_reviewed_payment(topup,public.payment_review_version(topup),'isolated fixture');
+  assert result->>'persistedStatus'='paid','Top-up did not settle rent';
+  assert (select count(*) from public.payment_match_events where unit_id=unit and event_type='signed_off')=3,'Receipts were not independently audited';
+  begin perform public.confirm_reviewed_payment(topup,public.payment_review_version(topup),'fixture'); raise exception 'duplicate accepted'; exception when others then if sqlerrm='duplicate accepted' then raise; end if; end;
+  assert (select count(*) from public.payment_match_events where unit_id=unit and event_type='signed_off')=3,'Duplicate audit written';
+  assert old_digest=(select md5(jsonb_agg(to_jsonb(p) order by id)::text) from public.payment_references p where organization_id<>org),'Existing receipts changed';
+end;
+$$;
+rollback;
+select 'Multiple instalments, independent deposit, stale sibling, duplicate and audit checks passed; fixtures rolled back' as result;
