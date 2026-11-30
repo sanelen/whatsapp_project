@@ -1,6 +1,6 @@
 # Proof image repair and retention — 30 November 2026
 
-**Verdict: fix validated locally; production visual acceptance required before completion.** Owner-promoted repair to PAY-8 after the initial release. The original acceptance checked image loading and the PDF overlay but missed blank transaction text in generated images. That visual acceptance was insufficient and is superseded by this review.
+**Verdict: repair deployed and production acceptance passed at `86e4e29` (PR #36).** Owner-promoted repair to PAY-8 after the initial release. The original acceptance checked image loading and the PDF overlay but missed blank transaction text in generated images. That visual acceptance was insufficient and is superseded by this review.
 
 ## Root cause and flow
 
@@ -26,6 +26,16 @@ Retention is **three calendar months from the first durable original import time
 
 ## Roadmap fit and caveats
 
-This is explicitly requested operator evidence work. PAY-8 now includes import-time images and derivative-only retention; no tenant identity, messaging, sign-off or bank-import accounting changes are included. Dedicated Linear mapping remains a documented gap. A PDF/image download's size alone does not explain auth, database, first-render or browser viewer latency. Image enlargement now performs no new network request. Live end-to-end timings and rendering checks follow deployment.
+This is explicitly requested operator evidence work. PAY-8 now includes import-time images and derivative-only retention; no tenant identity, messaging, sign-off or bank-import accounting changes are included. Dedicated Linear mapping remains a documented gap. A PDF/image download's size alone does not explain auth, database, first-render or browser viewer latency. Image enlargement now performs no new network request. Live end-to-end timings and rendering checks are recorded below.
 
-Remaining release acceptance: both real Room 01/12 previews and original PDFs on desktop/phone, production font artifact and API gates, successful background backfill/cleanup, cron configuration and unchanged receipt digest.
+## Production acceptance
+
+- PR #36 merged as `86e4e29f19c29ee6076006eaaba89ffc18d75f81`; Vercel deployment succeeded. Main CI run `46509183106` and production release gate `46509371596` both passed, including API/browser gates. The maintenance route returns 401 without authentication.
+- Visually read the actual amount, date/time, transaction ID, account and reference in real Room 01 and Room 12 production images on desktop and a verified 390px phone viewport. Compared against unchanged original PDF source content; desktop original overlay and full-page image remain available. Closing image returns to the same receipt. Room 12 remains pending with R200 still to receive. No financial action was taken. Final desktop console check returned no errors; temporary viewport override was reset.
+- Production persisted sizes differ slightly from local native rendering: Room 01 detail **18,800 bytes**, full page **67,506**; Room 12 detail **17,870 bytes**, full page **66,862**. The originals remain **43,909** and **43,897 bytes** respectively. The private uploads bucket has `public=false`.
+- Observed wall-clock timings: first cold page navigation through first image availability **17,906ms**; cached full reload through image availability **10,311ms**; opening the already-loaded image **316ms**; requesting original bytes through download-link availability **2,522ms**, excluding subsequent viewer painting. These are individual UI observations, not benchmarks or isolated network timings. The remaining page/data/auth loading delay is unresolved; small-image enlargement itself requires no new request.
+- Authenticated maintenance run `wrun_01M8Q3DV4M4H8TAF7QQVQJF51M` completed generation: **103 ready, zero pending/processing/failed**; **206 private v2 objects**. All obsolete v1 previews were removed; the exact cleanup query returns zero remaining targets. Both checked sources retain their original 27 November import anchors and expire on 27 February 2027, not three months after viewing or backfill.
+- Deployed `vercel.json` schedules maintenance at **02:30 UTC / 04:30 SAST daily**. Manual production execution and auth tests passed. The next scheduled execution has not yet occurred, and Vercel dashboard cron registration was not independently readable with the available connector. Expiry access enforcement is immediate; physical removal occurs at the next daily sweep.
+- All **326** receipt rows remain byte-for-byte equivalent under the ordered JSON aggregate checksum: `a68ee9ec629e8476b1a0548bf4c7fc71`. No actual import, sign-off, reversal or outgoing message was run for these checks.
+
+Focused repair acceptance is complete. Follow-up observations: remaining full-page load latency and the first scheduled maintenance execution. Dedicated Linear mapping remains pending; neither observation changes the verified source-image fidelity result.
