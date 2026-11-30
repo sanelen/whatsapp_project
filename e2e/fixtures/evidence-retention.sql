@@ -1,0 +1,35 @@
+begin;
+do $$
+declare org uuid; mailbox uuid; message uuid; file uuid; entry uuid; reference uuid; key text; original_key text; before_digest text;
+begin
+ select md5(jsonb_agg(to_jsonb(p) order by id)::text) into before_digest from public.payment_references p;
+ insert into public.organizations(name) values('Isolated preview retention fixture') returning id into org;
+ insert into public.bank_import_mailboxes(organization_id,email_address) values(org,org::text||'@fixture.invalid') returning id into mailbox;
+ insert into public.bank_import_messages(mailbox_id,gmail_message_id) values(mailbox,'fixture') returning id into message;
+ insert into public.bank_import_files(message_id,file_name,file_sha256,created_at,drive_archived_at) values(message,'fixture.pdf',repeat('f',64),'2026-11-30 08:30:00Z',now()) returning id into file;
+ assert public.bank_evidence_expiry(file)='2027-02-28 08:30:00Z'::timestamptz,'Three calendar months must clamp month end';
+ update public.bank_import_files set created_at='2027-01-31 08:30:00Z' where id=file;
+ assert public.bank_evidence_expiry(file)='2027-04-30 08:30:00Z'::timestamptz,'January boundary incorrect';
+ update public.bank_import_files set created_at=now(),drive_archived_at=now()+interval '1 day' where id=file;
+ insert into public.bank_import_entries(file_id,organization_id,entry_fingerprint) values(file,org,org::text) returning id into entry;
+ insert into public.payment_references(organization_id,reference,amount,received_at,bank_import_entry_id) values(org,'ISOLATED',2400,current_date,entry) returning id into reference;
+ perform public.enqueue_bank_evidence_previews(); perform public.enqueue_bank_evidence_previews();
+ assert (select count(*) from public.bank_evidence_previews where organization_id=org)=1,'Replay duplicated preview jobs';
+ update public.bank_evidence_previews set status='ready' where organization_id=org;
+ perform public.enqueue_bank_evidence_previews();
+ assert (select status from public.bank_evidence_previews where organization_id=org)='ready','Replay reset completed preview';
+ assert (select expires_at from public.bank_evidence_previews where organization_id=org)=public.bank_evidence_expiry(file),'Archive replay extended retention';
+ key:='bank-evidence-previews/'||org||'/'||repeat('f',64)||'/v2-detail-1-960.webp';
+ original_key:='bank-imports/'||org||'/original.pdf';
+ insert into storage.objects(bucket_id,name) values('uploads',key),('uploads',original_key);
+ assert not exists(select 1 from public.expired_bank_evidence_objects() x where x.name=key),'Unexpired image targeted';
+ update public.bank_import_files set created_at=now()-interval '4 months' where id=file;
+ assert exists(select 1 from public.expired_bank_evidence_objects() x where x.name=key),'Expired derivative missed';
+ assert not exists(select 1 from public.expired_bank_evidence_objects() x where x.name=original_key),'Original targeted';
+ assert not has_function_privilege('authenticated','public.enqueue_bank_evidence_previews()','execute'),'Browser queue access enabled';
+ assert not has_function_privilege('anon','public.expired_bank_evidence_objects()','execute'),'Anonymous cleanup access enabled';
+ assert before_digest=(select md5(jsonb_agg(to_jsonb(p) order by id)::text) from public.payment_references p where organization_id<>org),'Existing receipts changed';
+end;
+$$;
+rollback;
+select 'Retention month-end, immutable anchor, replay idempotency, safe cleanup and privilege tests passed; fixtures rolled back' result;

@@ -108,6 +108,8 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
   const [original, setOriginal] = useState(false);
+  const [enlarged, setEnlarged] = useState(false);
+  const [temporary, setTemporary] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const busy = useRef(false);
   const endpoint = `/api/monthly-payments/evidence?referenceId=${encodeURIComponent(payment.id)}`;
@@ -120,14 +122,14 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
   }, [endpoint, retry, revision, payment.signedOff]);
   // Fetch the selected preview as an authenticated private response. Blob URLs die with this tile.
   useEffect(() => {
-    if (!metadata?.file?.isPdf) return;
+    if (!metadata?.file?.isPdf || (metadata.file.previewExpired && !temporary)) return;
     const controller = new AbortController(); let url = '';
-    fetch(`${endpoint}&mode=preview`, { signal: controller.signal, cache: 'no-store' }).then(async response => {
+    fetch(`${endpoint}&mode=preview${temporary ? '&temporary=true' : ''}`, { signal: controller.signal, cache: 'no-store' }).then(async response => {
       if (!response.ok) throw new Error('Preview unavailable'); return response.blob();
     }).then(blob => { if (controller.signal.aborted) return; url = URL.createObjectURL(blob); setPreviewUrl(url); })
       .catch(() => { if (!controller.signal.aborted) setPreviewError(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [endpoint, metadata]);
+  }, [endpoint, metadata, temporary]);
   const allocation = paymentAllocation(row, payment.id);
   const matchesContext = metadata?.propertyId === table.propertyId && metadata?.unitId === row.unitId && metadata?.periodId === row.periodId
     && metadata.amount === payment.amount && metadata.reference === payment.reference && Boolean(allocation)
@@ -149,9 +151,10 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
   return <div className="mt-4 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
     <section aria-label="Payment proof" className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <h4 className="text-sm font-semibold">Proof preview</h4>
-      {previewUrl ? <img src={previewUrl} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="mt-3 h-auto max-h-[560px] w-full rounded border border-slate-200 bg-white object-contain object-top" /> :
-        <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Preview unavailable. You can still open the original PDF.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
+      {previewUrl ? <button aria-label="Enlarge source image" className="mt-3 block w-full cursor-zoom-in rounded border border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => setEnlarged(true)}><img src={previewUrl} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="h-auto w-full rounded object-contain object-top" /><span className="block p-2 text-xs font-semibold text-sky-800">Tap image to enlarge · full page available</span></button> :
+        <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Source image unavailable or incomplete. Open the original PDF to check the evidence.' : metadata?.file?.previewExpired && !temporary ? 'Saved image expired three months after import. The original PDF is retained.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
       {metadata?.file && <><p className="mt-2 break-all text-xs text-slate-600">{metadata.file.name}{metadata.file.isPdf ? ` · page ${metadata.file.page}` : ''}</p>{metadata.file.isPdf && <button className={button + ' mt-3 w-full'} onClick={() => setOriginal(true)}><FileText size={16} />View original PDF</button>}</>}
+      {metadata?.file?.previewExpired && !temporary && <button className={button + ' mt-2 w-full'} onClick={() => setTemporary(true)}>Generate temporary image</button>}
       {previewError && <button className="mt-2 min-h-11 text-sm font-semibold text-sky-800 underline" onClick={() => { setPreviewError(false); setRetry(value => value+1); }}>Retry preview</button>}
     </section>
     <section className="min-w-0" aria-label="Payment allocation and confirmation">
@@ -171,6 +174,7 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
       {notice && <p role="status" className="mt-2 text-sm text-emerald-900">{notice}</p>}
       <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline underline-offset-4" href={correctionHref}>{signed ? 'Review allocation or reverse confirmation' : 'Correct allocation / find another payment'}</a>
     </section>
+    {enlarged && previewUrl && <SourceImage previewUrl={previewUrl} endpoint={endpoint} reference={payment.reference} temporary={temporary} onClose={() => setEnlarged(false)} />}
     {original && <OriginalPdf endpoint={endpoint} reference={payment.reference} onClose={() => setOriginal(false)} />}
   </div>;
 }
@@ -192,5 +196,26 @@ function OriginalPdf({ endpoint, reference, onClose }: { endpoint: string; refer
     <div className="flex h-full min-w-0 flex-col"><header className="flex items-center justify-between gap-3 border-b border-slate-200 p-3"><h3 className="truncate text-sm font-semibold">Original PDF · {reference}</h3><button autoFocus className={button} onClick={onClose}><X size={16} />Close PDF</button></header>
       {error ? <p role="alert" className="p-5 text-red-900">{error}</p> : url ? <><iframe title={`Original PDF for ${reference}`} src={url} className="min-h-0 w-full flex-1 border-0" /><p className="p-2 text-xs text-slate-600">If your browser cannot display PDFs, <a href={url} download="payment-evidence.pdf" className="text-sky-800 underline">download the original</a>. Close returns to the same room and receipt.</p></> : <p role="status" className="p-5">Loading original PDF…</p>}
     </div>
+  </dialog>;
+}
+
+
+function SourceImage({previewUrl,endpoint,reference,temporary,onClose}:{previewUrl:string;endpoint:string;reference:string;temporary:boolean;onClose:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [full,setFull]=useState(false),[fullUrl,setFullUrl]=useState(''),[error,setError]=useState('');
+  const [actual,setActual]=useState(phoneSnapshot);
+  useEffect(()=>{const element=dialog.current;element?.showModal();return()=>element?.close();},[]);
+  useEffect(()=>{
+    if(!full) return;
+    const controller=new AbortController();let url='';
+    fetch(`${endpoint}&mode=page${temporary?'&temporary=true':''}`,{signal:controller.signal,cache:'no-store'}).then(async response=>{
+      if(!response.ok) throw new Error('Full-page image unavailable. Use the original PDF.');return response.blob();
+    }).then(blob=>{if(!controller.signal.aborted){url=URL.createObjectURL(blob);setFullUrl(url);}}).catch(error=>{if(!controller.signal.aborted)setError(error.message);});
+    return()=>{controller.abort();if(url)URL.revokeObjectURL(url);};
+  },[endpoint,full,temporary]);
+  return <dialog ref={dialog} aria-label={`Source image — ${reference}`} onCancel={event=>{event.preventDefault();onClose();}} className="fixed inset-0 m-auto max-h-[94dvh] w-[96vw] max-w-5xl rounded-xl border border-slate-300 bg-white p-0 shadow-xl backdrop:bg-slate-950/60">
+    <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-white p-3"><h3 className="max-w-full break-words text-sm font-semibold">Source image · {reference}</h3><button autoFocus className={button} onClick={onClose}><X size={16}/>Close image</button><div className="flex w-full flex-wrap gap-2"><button className={button} onClick={()=>setActual(!actual)}>{actual?'Fit image':'Zoom to read'}</button><button className={button} onClick={()=>setFull(!full)}>{full?'Transaction image':'Show full page'}</button></div></header>
+    <div className="max-h-[72dvh] overflow-auto bg-slate-100 p-2">{full&&!fullUrl?<p role="status" className="p-4">{error||'Loading full page…'}</p>:<img src={full?fullUrl:previewUrl} alt={`${full?'Full original page':'Source transaction image'} for ${reference}`} className="mx-auto h-auto bg-white" style={{width:actual?'auto':'100%',maxWidth:actual?'none':'960px'}}/>}</div>
+    <p className="p-3 text-xs text-slate-600">Image rendered from the original PDF. Full page preserves surrounding content. Close returns to this receipt.</p>
   </dialog>;
 }

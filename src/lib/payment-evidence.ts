@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from './supabase';
 import { evidencePreviewKey } from './room-review';
-import { renderPdfPreview } from './pdf-text';
+import { renderEvidencePreview, type PreviewImages } from './pdf-preview';
+import { previewExpired } from './evidence-lifecycle';
 
 export class EvidenceError extends Error {
   constructor(message: string, public status = 404) { super(message); }
@@ -57,6 +58,7 @@ export async function paymentEvidenceMetadata(referenceId: string) {
     if (result.data !== before.data) throw new EvidenceError('Payment changed while loading. Refresh the review.', 409);
     reviewVersion = result.data;
   }
+  const expiresAt = file ? await evidenceExpiry(file.id) : null;
   return {
     amount: Number(reference.amount), reference: reference.reference, allocation: { rent: Math.max(0, Number(reference.amount) - deposit - credit), deposit, credit },
     referenceId: reference.id, propertyId: reference.property_id, unitId: reference.unit_id, periodId: reference.unit_payment_period_id,
@@ -64,7 +66,7 @@ export async function paymentEvidenceMetadata(referenceId: string) {
     reviewVersion, accountSuffix: source.accountSuffix,
     file: file ? { id: file.id, name: file.file_name, isPdf: file.mime_type === 'application/pdf',
       page: source.page, sourceMessageId: file.bank_import_messages.gmail_message_id,
-      archived: Boolean(file.drive_file_id), sha256: file.file_sha256 } : null,
+      archived: Boolean(file.drive_file_id), sha256: file.file_sha256, bytes: file.file_size_bytes, expiresAt, previewExpired: previewExpired(expiresAt) } : null,
   };
 }
 export type PaymentEvidenceMetadata = Awaited<ReturnType<typeof paymentEvidenceMetadata>>;
@@ -88,27 +90,45 @@ async function originalBytes(source: Awaited<ReturnType<typeof resolvePaymentEvi
   }
   return bytes;
 }
-const rendering = new Map<string, Promise<Buffer>>();
-export async function paymentEvidenceBytes(referenceId: string, mode: 'preview' | 'original') {
+async function evidenceExpiry(fileId:string): Promise<string> {
+  const result=await getSupabaseAdmin().rpc('bank_evidence_expiry',{source_file_id:fileId});
+  if(result.error||!result.data) throw new EvidenceError('Image retention could not be checked',503);
+  return result.data;
+}
+const rendering = new Map<string, Promise<PreviewImages>>();
+export async function paymentEvidenceBytes(referenceId: string, mode: 'preview' | 'page' | 'original', temporary = false) {
   const source = await resolvePaymentEvidence(referenceId);
   if (!source.file || source.file.mime_type !== 'application/pdf') throw new EvidenceError('No original PDF is linked to this payment');
   if (mode === 'original') return originalBytes(source);
-  const key = evidencePreviewKey(source.reference.organization_id, source.file.file_sha256, source.page);
+  const expiresAt=await evidenceExpiry(source.file.id);
+  const expired=previewExpired(expiresAt);
+  if(expired&&!temporary) throw new EvidenceError('The saved image expired after three months. Open the original or request a temporary image.',410);
+  const variant=mode==='page'?'page':'detail';
+  const key = evidencePreviewKey(source.reference.organization_id, source.file.file_sha256, source.page,variant);
   const bucket = getSupabaseAdmin().storage.from('uploads');
-  const cached = await bucket.download(key);
-  if (cached.data) return Buffer.from(await cached.data.arrayBuffer());
-  // Coalesce simultaneous requests in a worker; immutable hash/page key wins across workers.
-  let pending = rendering.get(key);
+  if(!expired) {
+    const cached = await bucket.download(key);
+    if (cached.data) return Buffer.from(await cached.data.arrayBuffer());
+  }
+  const renderKey=evidencePreviewKey(source.reference.organization_id,source.file.file_sha256,source.page);
+  let pending = rendering.get(renderKey);
   if (!pending) {
     pending = (async () => {
       const bytes = await originalBytes(source);
       const password = source.accountSuffix === '4079' ? process.env.BANK_STATEMENT_4079_PASSWORD : undefined;
-      const image = await renderPdfPreview(bytes, source.page, password);
-      const saved = await bucket.upload(key, image, { contentType: 'image/png', cacheControl: '0', upsert: false });
-      if (saved.error && !/already exists|duplicate/i.test(saved.error.message)) throw new EvidenceError('Could not cache the evidence preview. Try again.', 503);
-      return image;
-    })().finally(() => rendering.delete(key));
-    rendering.set(key, pending);
+      let images:PreviewImages;
+      try { images=await renderEvidencePreview(bytes,source.page,password); }
+      catch { throw new EvidenceError('The source image is unavailable or incomplete. Open the original PDF to check this payment.',422); }
+      // Recheck after rendering. Viewing/regeneration never resets the first-import expiry.
+      if(!previewExpired(expiresAt)) {
+        for(const variant of ['detail','page'] as const) {
+          const saved=await bucket.upload(evidencePreviewKey(source.reference.organization_id,source.file!.file_sha256,source.page,variant),images[variant],{contentType:'image/webp',cacheControl:'0',upsert:false});
+          if(saved.error&&!/already exists|duplicate/i.test(saved.error.message)) throw new EvidenceError('Could not save source image. Retry or open the original.',503);
+        }
+      }
+      return images;
+    })().finally(() => rendering.delete(renderKey));
+    rendering.set(renderKey, pending);
   }
-  return pending;
+  return (await pending)[variant];
 }

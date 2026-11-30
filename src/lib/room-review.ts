@@ -21,7 +21,7 @@ export function paymentAllocation(row: UnitTableRow, referenceId: string) {
   const payment = row.recentPayments.find(item => item.id === referenceId);
   return payment ? { rent: payment.rentAmount, deposit: payment.depositAmount, credit: payment.creditAmount } : null;
 }
-export function evidencePreviewKey(organizationId: string, hash: string, page: number) {
+export function evidencePreviewKey(organizationId: string, hash: string, page: number, variant: 'detail' | 'page' = 'detail') {
   if (!/^[a-f0-9]{64}$/i.test(hash) || !Number.isInteger(page) || page < 1 || page > 500) throw new Error('Invalid evidence identity');
-  return `bank-evidence-previews/${organizationId}/${hash}/v1-page-${page}-960.png`;
+  return `bank-evidence-previews/${organizationId}/${hash}/v2-${variant}-${page}-960.webp`;
 }

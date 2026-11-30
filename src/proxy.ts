@@ -32,7 +32,7 @@ export function isCronAuthorizedPath(
   expectedSecret = process.env.BANK_IMPORT_CRON_SECRET?.trim() || process.env.CRON_SECRET?.trim()
 ): boolean {
   return Boolean(
-    pathname === '/api/monthly-payments/import/reconcile' &&
+    ['/api/monthly-payments/import/reconcile', '/api/monthly-payments/evidence-maintenance'].includes(pathname) &&
     expectedSecret &&
     authorizationHeader === `Bearer ${expectedSecret}`
   );
