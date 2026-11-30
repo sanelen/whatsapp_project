@@ -1,6 +1,6 @@
 # Multiple room payments — 30 November 2026
 
-**Pre-release verdict: local acceptance passed; ship the focused owner-authorized PAY-8 extension through the production gates.**
+**Verdict: shipped and production-verified in PR #38 / `a0ca6ab50eab18b02f73185dc246a940247db427`.**
 
 ## Architecture and flow
 
@@ -29,4 +29,16 @@ No notes, arrangements, messaging, tenant onboarding, broad allocation redesign 
 - UI/accessibility lens: retained visual system, explicit status text, two-column phone totals, readable amounts, 44px review controls and native image/PDF dialogs. Manual design review used because no design-critique plugin is available.
 - Roadmap fit: explicitly promoted by owner; no messaging/onboarding/notes work. Dedicated Linear issue remains pending. Tension: the older allocation tools still own allocation changes and older-period deposit sources are read-only here; this preserves existing ledger authority rather than adding a competing write path.
 
-Production rendering and release gate evidence will follow deployment. No live sign-off was performed. Live Room 12 currently has R2,200 and R200 receipts, **both pending**, so the UI must preserve that real state rather than the illustrative confirmed-first example. Production baseline at start: 329 receipts, ordered JSON checksum `7e740421bb7f63cd8ac684f631574b84` (normal live activity may continue independently).
+Production acceptance passed (details below). No live sign-off was performed. Live Room 12 currently has R2,200 and R200 receipts, **both pending**, so the UI must preserve that real state rather than the illustrative confirmed-first example. Production baseline at start: 329 receipts, ordered JSON checksum `7e740421bb7f63cd8ac684f631574b84` (normal live activity may continue independently).
+
+
+## Production acceptance
+
+- PR #38 merged; Vercel production deployment `D3bQxd8kZw82FbrqggRFdVJcZEC2` succeeded. Main run `46516385950` and deployment run `46516577233` both passed, including revision-bound production API and browser gates. PR CI `46516067305` also passed.
+- Real Quarry Heights Room 12 shows two separate receipts: R2,200 dated 26 November and R200 dated 30 November, both awaiting review. Required rent R2,400, confirmed R0, pending R2,400, confirmed shortfall R2,400 and still to receive R0. The page explicitly says to review pending rent before requesting another payment.
+- Independently opened the actual source images for both payments. The R200 source shows its 30 November transaction, amount, reference and destination; its original PDF overlay opens and closes back to that receipt. The earlier R2,200 image remains faithful and readable on phone. Neither confirmation button was pressed.
+- Deposit remains a separate R2,200 recorded target with no active entries for this stay; its figures do not reduce rent. These are recorded ledger figures, not evidence that an unrecorded historical deposit was never paid.
+- Live 390px phone viewport verified at 390px document width, both rows visible in the room, all rooms vertically accessible. Console returned no errors. Restored viewport and left the production room review available.
+- Final financial integrity: **329 receipt rows**, ordered JSON checksum **`7e740421bb7f63cd8ac684f631574b84`**, identical to the start of this feature. No financial records or outgoing messages changed during verification.
+
+Focused acceptance is complete. Older-period deposit sources can be viewed here, while allocation changes and their sign-off stay in the existing unit reconciliation tools. Missing requirements and legacy ledger gaps remain explicit. The previously observed whole-page reload delay remains a separate issue.
