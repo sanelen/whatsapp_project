@@ -7,17 +7,19 @@ import { RefreshCw, MessageCircle, ChevronDown } from 'lucide-react';
 import type { MonthlyPaymentsDashboardSnapshot } from '@/lib/monthly-payments';
 import { buildManagementSummary, managementWhatsAppUrl, rentCurrency, rentToReceive, overdueRentToReceive, sumRentBalances } from '@/lib/rent-collections';
 import { MonthlyPaymentsNavigation } from './monthly-payments-navigation';
+import { RoomPaymentReview } from './room-payment-review';
 import { ManagerBriefingAction } from './manager-briefing-action';
 
 type RoomFilter = 'all' | 'outstanding' | 'overdue' | 'pending';
-type Props = { dashboard: MonthlyPaymentsDashboardSnapshot; initialPeriod?: string; initialBuilding?: string; initialFilter?: string; managerRecipientSuffix?: string };
+type Props = { dashboard: MonthlyPaymentsDashboardSnapshot; initialPeriod?: string; initialBuilding?: string; initialFilter?: string; initialUnitId?: string; initialReceiptId?: string; managerRecipientSuffix?: string };
 const control = 'min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700';
 
-export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuilding, initialFilter, managerRecipientSuffix }: Props) {
+export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuilding, initialFilter, initialUnitId, initialReceiptId, managerRecipientSuffix }: Props) {
   const currentPeriod = dashboard.recentMonths.find(month => month.isCurrent)?.key ?? '';
   const [period, setPeriod] = useState(dashboard.recentMonths.some(month => month.key === initialPeriod) ? initialPeriod! : currentPeriod);
   const [building, setBuilding] = useState(dashboard.locations.some(location => location.id === initialBuilding) ? initialBuilding! : 'all');
   const [filter, setFilter] = useState<RoomFilter>(['all', 'outstanding', 'overdue', 'pending'].includes(initialFilter ?? '') ? initialFilter as RoomFilter : 'outstanding');
+  const [reviewUnit, setReviewUnit] = useState(initialUnitId);
   const [showSummary, setShowSummary] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [summary, setSummary] = useState('');
@@ -42,7 +44,7 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
 
   function selectScope(nextPeriod: string, nextBuilding: string, nextFilter: RoomFilter = filter) {
     if (nextFilter !== filter) document.getElementById('room-balances')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setPeriod(nextPeriod); setBuilding(nextBuilding); setFilter(nextFilter); setShowSummary(false);
+    setReviewUnit(undefined); setPeriod(nextPeriod); setBuilding(nextBuilding); setFilter(nextFilter); setShowSummary(false);
     const query = new URLSearchParams({ period: nextPeriod, building: nextBuilding, filter: nextFilter });
     window.history.replaceState(null, '', `/monthly-payments/follow-up?${query}`);
   }
@@ -55,12 +57,12 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
 
   return (
     <main className="min-h-screen bg-[#edf5fa] text-slate-900">
-      <div className="flex min-h-screen flex-col lg:flex-row">
-        <MonthlyPaymentsNavigation active="collections" collectionsHref={`/monthly-payments/follow-up?period=${period}&building=${building}`} operationsHref={unitsHref} referencePoolHref={reconcileHref} importAuditHref={`/monthly-payments/import-audit?period=${period}`} />
+      <div className="flex min-h-screen flex-col">
+        <MonthlyPaymentsNavigation compact active="collections" collectionsHref={`/monthly-payments/follow-up?period=${period}&building=${building}`} operationsHref={unitsHref} referencePoolHref={reconcileHref} importAuditHref={`/monthly-payments/import-audit?period=${period}`} />
         <div className="min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-10 lg:py-9">
           <div className="mx-auto max-w-6xl space-y-5">
             <header className="flex flex-wrap items-start justify-between gap-4">
-              <div><p className="text-sm font-semibold text-sky-800">{dashboard.organizationLabel} · Payments</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Rent Follow-up</h1><p className="mt-2 text-sm text-slate-600">Choose a building and month to see who still owes rent and what needs checking.</p></div>
+              <div><p className="text-sm font-semibold text-sky-800">{dashboard.organizationLabel} · Payments</p><h1 className="mt-1 text-3xl font-bold tracking-tight">{location?.name ?? 'Rent Follow-up'}</h1><p className="mt-2 text-sm text-slate-600">{location ? 'Rent Follow-up · review rooms, payment evidence and staff sign-off.' : 'Choose a building and month to review rent and payments.'}</p></div>
               <button className={control + ' inline-flex items-center gap-2'} onClick={() => { setShowSummary(false); startRefresh(() => router.refresh()); }} disabled={isRefreshing}><RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} />{isRefreshing ? 'Refreshing…' : 'Refresh balances'}</button>
             </header>
 
@@ -72,7 +74,10 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
 
             <p className="text-sm text-slate-600">Need fresh payments? <Link href="/monthly-payments" className="font-semibold text-sky-800 underline underline-offset-4">Import on Overview</Link>, then refresh these balances.</p>
 
-            {dashboard.setupState !== 'ready' ? <p role="status" className="rounded-lg bg-white p-5">{dashboard.setupState === 'missing_tables' ? 'Payments data is not available. Complete the payments setup before reviewing balances.' : 'No buildings yet. Add rooms to begin collecting rent.'}</p> : <>
+            {dashboard.setupState !== 'ready' ? <p role="status" className="rounded-lg bg-white p-5">{dashboard.setupState === 'missing_tables' ? 'Payments data is not available. Complete the payments setup before reviewing balances.' : 'No buildings yet. Add rooms to begin collecting rent.'}</p> : location ? <>
+              <RoomPaymentReview key={`${building}:${period}`} propertyId={building} period={period} initialUnitId={reviewUnit} initialReceiptId={initialReceiptId} refreshKey={isRefreshing} onRefresh={() => startRefresh(() => router.refresh())} />
+              {managerRecipientSuffix && month.isCurrent && <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="min-h-11 cursor-pointer text-sm font-semibold">Management briefing</summary><ManagerBriefingAction key={`${location.id}:${period}`} propertyId={location.id} propertyName={location.name} period={period} recipientSuffix={managerRecipientSuffix} /></details>}
+            </> : <>
               <section aria-label="Rent totals" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Metric label="Overdue" amount={totals.overdueUnreceivedAmount} detail={`${rooms.filter(room => overdueRentToReceive(room) > 0).length} rooms past their due date · view rooms`} tone="text-red-800" onClick={() => selectScope(period, building, 'overdue')} />
                 <Metric label="Still owed" amount={totals.unreceivedAmount} detail={`${rooms.filter(room => rentToReceive(room) > 0).length} rooms · rent still to receive, excluding pending payments`} onClick={() => selectScope(period, building, 'outstanding')} />
@@ -89,7 +94,6 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
                 <p className="mt-1 text-slate-700">These payments are matched to rooms but have not been signed off. Check them before contacting tenants. <button className="font-semibold text-sky-800 underline underline-offset-4" onClick={() => selectScope(period, building, 'pending')}>View rooms to confirm</button></p>
               </div>
               {totals.excessAmount > 0 && <p className="text-sm text-slate-600">{rentCurrency(totals.excessAmount)} excess on matched rooms needs allocation review in units.</p>}
-              {managerRecipientSuffix && location && month.isCurrent && <ManagerBriefingAction key={`${location.id}:${period}`} propertyId={location.id} propertyName={location.name} period={period} recipientSuffix={managerRecipientSuffix} />}
 
               <section aria-labelledby="room-balances" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 p-4 sm:p-5"><div><h2 id="room-balances" className="text-xl font-bold">{heading} · Room balances</h2><p role="status" className="mt-1 text-sm text-slate-600">{visibleRooms.length} of {rooms.length} rooms shown</p></div><button onClick={openSummary} className={control + ' inline-flex items-center gap-2'}><MessageCircle size={18} />Draft management WhatsApp</button></div>
@@ -101,10 +105,9 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
                   <Amount label="Expected" value={room.expectedAmount} /><Amount label="Confirmed" value={room.confirmedAmount} />
                   <div><Amount label="Still to receive" value={rentToReceive(room)} />{room.pendingAmount > 0 && <p className="mt-1 text-sm text-sky-800">{rentCurrency(room.pendingAmount)} awaiting confirmation{rentToReceive(room) === 0 ? ' · fully received' : ' · verify before follow-up'}</p>}</div>
                   <div className="text-sm"><span className="mr-2 text-slate-600 xl:hidden">Due</span><span>{room.dueDate ?? 'Not set'}</span>{overdueRentToReceive(room) > 0 && <strong className="mt-1 block text-red-800">Overdue</strong>}</div>
-                  <Link className={control + ' text-center'} href={`/monthly-payments/${room.propertyId}?period=${period}&unitId=${room.unitId}`}>Review unit</Link>
+                  <button className={control + ' text-center'} onClick={() => { selectScope(period, room.propertyId); setReviewUnit(room.unitId); window.history.replaceState(null, '', `/monthly-payments/follow-up?${new URLSearchParams({ period, building: room.propertyId, unitId: room.unitId })}`); }}>Review room</button>
                 </article>)}
               </section>
-              {location && <Link className="inline-block text-sm font-semibold text-sky-800 underline underline-offset-4" href={`/monthly-payments/locations/${location.id}?period=${period}`}>Manage {location.name} rooms</Link>}
             </>}
 
             {showSummary && <section aria-label="Management WhatsApp draft" className="space-y-4 rounded-xl border border-sky-300 bg-white p-5">

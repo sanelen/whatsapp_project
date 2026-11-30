@@ -3,6 +3,8 @@
 const read = (route, shape, query = '') => ({ method: 'GET', route, shape, query, status: 200, mode: 'read', budgetMs: 15000 });
 const invalid = (method, route, error) => ({ method, route, body: {}, status: 400, error, mode: 'validation', budgetMs: 15000, limitation: 'Valid mutations and persistence are not exercised against tenant records.' });
 export const cases = [
+  { method: 'GET', route: '/api/monthly-payments/evidence', status: 401, error: 'Unauthorized', mode: 'validation', budgetMs: 15000, limitation: 'Release credentials cannot export private evidence; staff viewer is checked separately.' },
+  { method: 'GET', route: '/api/monthly-payments/room-review', status: 401, error: 'Unauthorized', mode: 'validation', budgetMs: 15000, limitation: 'Room review requires an ordinary staff session.' },
   read('/api/admin/bank-accounts', 'accounts:array'),
   read('/api/analytics/overview', 'data:object', '?propertyId=$PROPERTY&window=30d&channel=all'),
   { method: 'POST', route: '/api/chat', status: 200, body: { messages: [{ role: 'user', content: 'Reply with the single word READY.' }], systemPrompt: 'This is a deployment availability test. Reply READY.', retrieval: { memoryMode: 'rolling_window' } }, shape: 'reply:string', mode: 'provider', budgetMs: 60000 },

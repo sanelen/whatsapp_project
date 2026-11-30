@@ -315,3 +315,8 @@ behavior:
 5. `summary_memory` lifecycle (per conversation vs. per property; transient vs.
    persisted).
 6. Large-file upload strategy — standard multipart vs. resumable/TUS.
+
+
+## Owner-promoted room payment review — 30 November 2026 (PAY-8)
+
+Approved focused Rent Follow-up flow: real rooms in natural-order desktop ribbons and vertical phone tiles; building/month/room/receipt context retained; actual payment reference, date, destination, provenance and rent/deposit/credit allocation; lazy private original-derived previews and closeable original PDF overlay. Confirmation must reject stale, duplicate, blocked or excess allocations, preserve partial balances and record staff audit. Originals stay in existing archives; missing evidence is explicit. Advanced corrections/reversals retain a return to the selected room. No notes, tenant identity/onboarding, WhatsApp or broad allocation redesign is included. See [release review](reviews/full-flow-review-2026-11-30-room-review.md).

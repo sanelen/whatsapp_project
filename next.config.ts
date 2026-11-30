@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'same-origin' },
         ],
       },
+      { source: '/api/monthly-payments/evidence', headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }] },
     ];
   },
   // Keep document parsers out of the server bundle. `pdf-parse`/`pdfjs-dist`

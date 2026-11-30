@@ -20,6 +20,7 @@ export type MonthlyPaymentsNavigationSection =
 
 type MonthlyPaymentsNavigationProps = {
   active: MonthlyPaymentsNavigationSection;
+  compact?: boolean;
   overviewHref?: string;
   collectionsHref?: string;
   operationsHref?: string;
@@ -36,6 +37,7 @@ const navItems = [
 
 export function MonthlyPaymentsNavigation({
   active,
+  compact = false,
   overviewHref = '/monthly-payments',
   collectionsHref,
   referencePoolHref = '/monthly-payments/reconcile',
@@ -58,6 +60,14 @@ export function MonthlyPaymentsNavigation({
     if (itemId === 'properties') return '/monthly-payments/locations';
     return defaultHref;
   }
+
+  if (compact) return <header className="w-full bg-[#101c30] px-4 py-3 text-white sm:px-7">
+    <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2">
+      <p className="text-xs font-semibold tracking-[0.15em]">HAMBA OPERATIONS</p>
+      <nav aria-label="Monthly payments" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">{navItems.map(item => <Link key={item.id} href={itemHref(item.id,item.href)} aria-current={item.id===activeId ? 'page' : undefined} className={`inline-flex min-h-11 items-center border-b-2 text-sm focus-visible:outline-2 focus-visible:outline-sky-300 ${item.id===activeId ? 'border-sky-300 text-white' : 'border-transparent text-slate-300 hover:text-white'}`}>{item.label}</Link>)}</nav>
+      <details className="relative sm:ml-auto"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-slate-300">More <ChevronDown size={14} /></summary><nav aria-label="Payment tools" className="absolute right-0 z-20 min-w-48 rounded-lg border border-slate-600 bg-slate-900 p-2 shadow-lg">{[{ href:importAuditHref, label:'Import audit' },{ href:'/monthly-payments/import-configuration', label:'Configuration' },{href:'/staff',label:'Staff home'},{href:'/property-assistance',label:'Chatbox'}].map(item=><Link key={item.href} className="flex min-h-11 items-center rounded px-3 text-sm hover:bg-slate-800" href={item.href}>{item.label}</Link>)}</nav></details>
+    </div>
+  </header>;
 
   return (
     <aside className="hamba-ops__sidebar hamba-payments-nav self-start border p-3.5 text-white lg:sticky lg:top-0 lg:min-h-screen lg:w-[224px] lg:shrink-0">
