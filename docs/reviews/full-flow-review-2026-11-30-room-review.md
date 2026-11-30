@@ -1,6 +1,6 @@
 # Room payment review — full-flow review, 30 November 2026
 
-**Verdict: ship with caveats after revision-bound release gates; live evidence acceptance remains pending deployment.** Scope: owner-approved Rent Follow-up room/receipt review, protected confirmation and evidence overlay. Trigger: pre-merge release. Desktop follows the approved room-ribbon mock; phone refinement uses all room tiles in natural vertical order.
+**Verdict: shipped with documented legacy-scope caveats; live acceptance passed on production revision `a529157`.** Scope: owner-approved Rent Follow-up room/receipt review, protected confirmation and evidence overlay. Trigger: pre-merge release. Desktop follows the approved room-ribbon mock; phone refinement uses all room tiles in natural vertical order.
 
 ## Architecture and flow
 
@@ -37,4 +37,15 @@ Owner-promoted payment operator work fits the existing rent follow-up and FR-2.5
 - [x] Phone ordered room tiles, in-place detail, credit-only and missing-receipt states.
 - [x] Original dialog and same-room return.
 - [x] Partial confirmation and stale rejection on isolated fixtures.
-- [ ] Live original-derived preview, original dialog, room context and phone layout.
+- [x] Live original-derived preview, original dialog, room context and phone layout.
+
+
+## Production acceptance
+
+PR #34 merged as `a5291573eadc1f4df4e4ecfdc9d7a43e80bb7b3f`. Vercel production is Ready. GitHub push run `46503657266` and deployment run `46503862639` both passed, including revision-bound production API checks and deployed browser smoke.
+
+Authenticated browser acceptance at hambatrading.co.za verified Quarry Heights / December / Room 12: real `QH ROOM12` R2,200 receipt, 26 November date, destination ending 6088, rent allocation R2,200, zero deposit/credit, pending R2,200 and R200 still to receive. The original Capitec transaction notification rendered in the overlay and matched the displayed payment. Close returned to Room 12; the correction page selected Room 12 and its explicit return restored the same room/receipt.
+
+Live 390px and 320px views had all 18 rooms in natural order with no horizontal overflow and one selected preview. Room 02 remained R2,400 not yet due; Room 16 showed R200 credit applied, R2,200 remaining and no invented bank receipt. No browser errors were recorded during the check.
+
+Storage contains one private 127,724-byte PNG for the tested original hash/page, with unchanged creation/update timestamps after repeated viewing. The original remains in its existing archive. An unauthenticated original request returned 401; deployment-check evidence access was also rejected by the production API gate. All 326 receipt rows still match the pre-test full-row digest `a68ee9ec629e8476b1a0548bf4c7fc71`. No live financial confirmation, correction, reversal, import or message was performed.
