@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronRight, FileText, X } from 'lucide-react';
 import type { PropertyUnitsTable, UnitTableRow } from '@/lib/monthly-payments';
 import type { PaymentEvidenceMetadata } from '@/lib/payment-evidence';
-import { naturalRoomOrder, paymentAllocation, reviewReturnPath, roomReviewStatus } from '@/lib/room-review';
+import { naturalRoomOrder, paymentAllocation, roomReviewPayments, allocationLabel, reviewReturnPath, roomReviewStatus } from '@/lib/room-review';
 import { rentCurrency, rentToReceive } from '@/lib/rent-collections';
 
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:border-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60';
@@ -74,31 +74,67 @@ function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, 
   row: UnitTableRow; table: PropertyUnitsTable; initialReceiptId: string; onSelectReceipt: (id: string) => void; onRefresh: () => void; revision: number;
 }) {
   const [selectedId, setSelectedId] = useState(initialReceiptId);
-  const payments = row.matchedReferences;
-  const payment = payments.find(item => item.id === selectedId) ?? payments.find(item => !item.signedOff) ?? payments[0];
-  const returnHref = reviewReturnPath(table.propertyId, table.periodKey, row.unitId, payment?.id);
+  const payments = roomReviewPayments(row);
+  const returnHref = reviewReturnPath(table.propertyId, table.periodKey, row.unitId, selectedId);
   const correctionHref = `/monthly-payments/${table.propertyId}?${new URLSearchParams({ period: table.periodKey, unitId: row.unitId, returnTo: returnHref })}`;
   const balance = row.rentBalance;
+  const deposit = row.depositReview;
+  function selectPayment(id: string) { setSelectedId(id); onSelectReceipt(id); }
   return <div className="min-w-0 p-4 sm:p-5">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-slate-500">{table.propertyName} · {row.occupancy === 'occupied' ? 'Occupied' : 'Vacant'}</p><h2 className="mt-1 text-2xl font-semibold">{row.label}</h2>{row.depositLifecycle.tenantDisplayName && <p className="mt-1 text-sm text-slate-600">{row.depositLifecycle.tenantDisplayName}</p>}</div>
       <span className="rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">{balance ? roomReviewStatus(balance, row.status === 'blocked') : 'Balance unavailable'}</span></header>
-    {balance && <>
-      <div className="mt-5 grid grid-cols-3 gap-3"><ReviewMetric label="Still to receive" amount={rentToReceive(balance)} /><ReviewMetric label="Confirmed rent" amount={balance.confirmedAmount} /><ReviewMetric label="Awaiting sign-off" amount={balance.pendingAmount} /></div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600"><span>Expected {rentCurrency(balance.expectedAmount)}</span><span>Due {date(balance.dueDate)}{balance.dueDate && balance.overdueAmount === 0 ? ' · not overdue' : ''}</span>{row.creditAppliedAmount > 0 && <span>{rentCurrency(row.creditAppliedAmount)} credit applied</span>}</div>
+    {balance && <section className="mt-5" aria-label="Rent balance">
+      <h3 className="text-sm font-semibold">Rent · {table.periodLabel}</h3>
+      {balance.chargeMissing ? <p className="mt-2 text-sm text-amber-900">Rent charge not recorded. Review the room before requesting payment.</p> : <>
+        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4"><ReviewMetric label="Required rent" amount={balance.expectedAmount} /><ReviewMetric label="Confirmed rent" amount={balance.confirmedAmount} /><ReviewMetric label="Pending rent · review first" amount={balance.pendingAmount} /><ReviewMetric label="Still to receive" amount={rentToReceive(balance)} /></div>
+        <p className="mt-3 text-sm text-slate-700">Balance after confirmed payments: <strong>{rentCurrency(balance.outstandingAmount)}</strong>.</p>
+        {balance.pendingAmount > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{rentToReceive(balance) === 0 ? 'Pending rent covers this balance. Review it before requesting another payment.' : `${rentCurrency(balance.pendingAmount)} is already received and awaiting review; only ${rentCurrency(rentToReceive(balance))} remains to receive.`} Pending rent is not yet confirmed.</p>}
+      </>}
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600"><span>Due {date(balance.dueDate)}{balance.dueDate && balance.overdueAmount === 0 ? ' · not overdue' : ''}</span>{row.creditAppliedAmount > 0 && <span>{rentCurrency(row.creditAppliedAmount)} applied credit included in confirmed rent</span>}</div>
       {balance.excessAmount > 0 && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{rentCurrency(balance.excessAmount)} excess needs allocation review before confirmation.</p>}
-    </>}
+    </section>}
     <section className="mt-5 border-t border-slate-200 pt-4" aria-label={`${row.label} payments`}>
-      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{payment ? 'Payment to check' : 'No matched payment'}</h3>{payments.length > 1 && <label className="text-xs text-slate-600">Receipt<select aria-label="Select receipt" className="mt-1 block min-h-11 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900" value={payment?.id} onChange={event => { setSelectedId(event.target.value); onSelectReceipt(event.target.value); }}>{payments.map(item => <option key={item.id} value={item.id}>{item.reference} · {rentCurrency(item.amount)}{item.signedOff ? ' · confirmed' : ' · pending'}</option>)}</select></label>}</div>
-      {payment ? <PaymentTile key={`${payment.id}:${revision}:${payment.signedOff}`} payment={payment} row={row} table={table} correctionHref={correctionHref} onRefresh={onRefresh} revision={revision} /> :
-        <div className="mt-4 rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-600"><p>{row.creditAppliedAmount > 0 ? 'This month includes applied credit. No bank receipt is matched to this room for this period.' : 'No payment is matched to this room for this billing month.'}</p><p className="mt-2">Missing evidence does not establish nonpayment.</p><a className={button + ' mt-4'} href={correctionHref}>Find or allocate a payment</a></div>}
+      <h3 className="font-semibold">Payments for {table.periodLabel} <span className="text-sm font-normal text-slate-600">({payments.length})</span></h3>
+      <p className="mt-1 text-xs text-slate-600">Each row is one bank payment. A rent/deposit split is confirmed once, for the whole receipt.</p>
+      <div className="mt-3 space-y-3">{payments.map(payment => {
+        const open = selectedId === payment.id;
+        return <article key={payment.id} aria-label={`Payment ${payment.reference} ${rentCurrency(payment.amount)}`} className={`min-w-0 rounded-lg border p-3 ${open ? 'border-sky-500' : 'border-slate-200'}`}>
+          <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><h4 className="break-words text-sm font-semibold [overflow-wrap:anywhere]">{payment.reference}</h4><p className="mt-1 text-xs text-slate-600">{date(payment.transactionDate)}</p></div><div className="text-right"><strong className="block text-base tabular-nums">{rentCurrency(payment.amount)}</strong><span className={`text-xs font-semibold ${payment.signedOff ? 'text-emerald-800' : 'text-amber-900'}`}>{payment.signedOff ? 'Confirmed' : 'Awaiting review'}</span></div></div>
+          <p className="mt-2 text-sm text-slate-700">{allocationLabel(payment.allocation)}</p>
+          <button className={button + ' mt-3'} aria-expanded={open} aria-controls={`payment-review-${payment.id}`} onClick={() => selectPayment(open ? '' : payment.id)}>{open ? 'Close payment review' : payment.signedOff ? 'View proof and allocation' : 'Review and confirm payment'}</button>
+          {open && <div id={`payment-review-${payment.id}`}><PaymentTile key={`${payment.id}:${revision}:${payment.signedOff}`} payment={payment} row={row} table={table} correctionHref={correctionHref} onRefresh={onRefresh} revision={revision} /></div>}
+        </article>;
+      })}</div>
+      {!payments.length && <div className="mt-4 rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-600"><p>{row.creditAppliedAmount > 0 ? 'This month includes applied credit. No bank receipt is matched to this room for this period.' : 'No payment is matched to this room for this billing month.'}</p><p className="mt-2">Missing evidence does not establish nonpayment.</p></div>}
+      <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline" href={correctionHref}>Find or allocate another payment</a>
     </section>
+    <section className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3" aria-label="Deposit balance">
+      <h3 className="font-semibold">Deposit · separate from rent</h3><p className="mt-1 text-xs text-slate-600">{row.depositLifecycle.mode === 'occupancy' ? 'This tenant stay’s cumulative ledger, across billing months.' : 'Recorded room deposit ledger, across billing months.'} Deposit payments do not reduce rent owing.</p>
+      {deposit ? <>
+        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4"><ReviewMetric label="Required deposit" amount={deposit.requiredAmount} /><ReviewMetric label="Confirmed deposit balance" amount={deposit.confirmedAmount} /><ReviewMetric label="Pending deposit" amount={deposit.pendingAmount} /><ReviewMetric label="Deposit still to receive" amount={deposit.stillToReceive} /></div>
+        {deposit.requiredAmount === null && <p className="mt-2 text-xs text-slate-600">No positive deposit requirement is recorded; an amount owing cannot be calculated.</p>}
+        {deposit.pendingAmount > 0 && <p className="mt-2 text-sm text-amber-900">Review pending deposit contributions before requesting that money again. They are not confirmed.</p>}
+        <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-sky-900">Deposit entries ({deposit.entries.length})</summary>
+          {!deposit.entries.length && <p className="text-sm text-slate-600">No active deposit entries recorded for this ledger.</p>}
+          {deposit.entries.map(entry => {
+            const current = payments.some(payment => payment.id === entry.payment?.id);
+            const open = !current && entry.payment?.id === selectedId;
+            return <div key={entry.id} className="border-t border-slate-200 py-3 text-sm"><p className="break-words font-semibold">{entry.payment?.reference || entry.reference || entry.kind} · {rentCurrency(entry.amount)} deposit</p><p className="mt-1 text-xs text-slate-600">{date(entry.payment?.transactionDate ?? entry.recordedAt)} · {entry.kind} · {entry.payment ? entry.payment.signedOff ? 'Confirmed source payment' : 'Source payment awaiting review' : 'Recorded ledger entry'}</p>
+              {entry.payment && (current ? <p className="mt-1 text-xs text-slate-600">Included in the payment row above; no second confirmation.</p> : <><button className={button + ' mt-2'} aria-expanded={open} onClick={() => selectPayment(open ? '' : entry.payment!.id)}>{open ? 'Close source payment' : 'View source payment'}</button>{open && <PaymentTile key={`${entry.payment.id}:${revision}`} payment={{ ...entry.payment, payerName: null, accountSuffix: null }} row={row} table={table} correctionHref={correctionHref} onRefresh={onRefresh} revision={revision} reviewOnly />}</>)}
+            </div>;
+          })}
+        </details>
+      </> : <p className="mt-3 text-sm text-slate-600">Deposit review unavailable. Open the existing allocation tools to check its ledger.</p>}
+      <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline" href={correctionHref}>Review deposit allocation</a>
+    </section>
+    {row.creditBalance > 0 && <p className="mt-4 text-sm text-slate-700">Held credit: <strong>{rentCurrency(row.creditBalance)}</strong>. This does not reduce rent until explicitly allocated. <a href={correctionHref} className="font-semibold text-sky-800 underline">Review credit</a></p>}
     <details className="mt-5 border-t border-slate-200 pt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-sky-900">Recent payment history</summary><p className="mb-2 text-xs text-slate-600">Recorded receipts and allocations only; missing entries do not prove arrears.</p>{row.recentPayments.length ? row.recentPayments.map(item => <div key={item.id} className="border-t border-slate-100 py-2 text-sm"><p className="break-words font-semibold">{item.reference} · {rentCurrency(item.amount)}</p><p className="text-xs text-slate-600">{date(item.transactionDate)} · {item.periodStart?.slice(0,7) ?? 'Unallocated'} · {item.signedOff ? 'Confirmed' : 'Awaiting sign-off'}</p></div>) : <p className="text-sm text-slate-600">No recorded receipts in the available history.</p>}</details>
   </div>;
 }
-function ReviewMetric({ label, amount }: { label: string; amount: number }) { return <div><p className="text-xs text-slate-600">{label}</p><p className="mt-1 break-words text-lg font-semibold tabular-nums sm:text-xl">{rentCurrency(amount)}</p></div>; }
+function ReviewMetric({ label, amount }: { label: string; amount: number | null }) { return <div><p className="text-xs text-slate-600">{label}</p><p className="mt-1 break-words text-lg font-semibold tabular-nums sm:text-xl">{amount === null ? 'Not recorded' : rentCurrency(amount)}</p></div>; }
 
-function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision }: {
-  payment: UnitTableRow['matchedReferences'][number]; row: UnitTableRow; table: PropertyUnitsTable; correctionHref: string; onRefresh: () => void; revision: number;
+function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision, reviewOnly = false }: {
+  payment: UnitTableRow['matchedReferences'][number]; row: UnitTableRow; table: PropertyUnitsTable; correctionHref: string; onRefresh: () => void; revision: number; reviewOnly?: boolean;
 }) {
   const [metadata, setMetadata] = useState<PaymentEvidenceMetadata | null>(null);
   const [error, setError] = useState('');
@@ -130,12 +166,12 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
       .catch(() => { if (!controller.signal.aborted) setPreviewError(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [endpoint, metadata, temporary]);
-  const allocation = paymentAllocation(row, payment.id);
+  const allocation = reviewOnly ? metadata?.allocation ?? null : paymentAllocation(row, payment.id);
   const matchesContext = metadata?.propertyId === table.propertyId && metadata?.unitId === row.unitId && metadata?.periodId === row.periodId
     && metadata.amount === payment.amount && metadata.reference === payment.reference && Boolean(allocation)
     && Math.abs(metadata.allocation.rent - allocation!.rent) < 0.001 && Math.abs(metadata.allocation.deposit - allocation!.deposit) < 0.001 && Math.abs(metadata.allocation.credit - allocation!.credit) < 0.001;
   const signed = payment.signedOff || metadata?.signedOff || confirmed;
-  const canConfirm = !signed && !pending && matchesContext && Boolean(metadata?.reviewVersion) && Boolean(allocation)
+  const canConfirm = !reviewOnly && !signed && !pending && matchesContext && Boolean(metadata?.reviewVersion) && Boolean(allocation)
     && row.status !== 'blocked' && !row.rentBalance?.chargeMissing && (row.rentBalance?.excessAmount ?? 0) === 0;
   async function confirm() {
     if (!canConfirm || busy.current) return;
@@ -163,13 +199,13 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision 
       <Field label="Destination" value={(metadata?.accountSuffix ?? payment.accountSuffix) ? `Account •••• ${metadata?.accountSuffix ?? payment.accountSuffix}` : 'Account not recorded'} />
       <Field label="Source" value={metadata?.file ? metadata.file.archived ? 'Bank import · archived original' : 'Bank import · stored source' : metadata ? 'Source not linked' : 'Loading…'} />
       {metadata?.file?.sourceMessageId && <details className="mt-2 text-xs text-slate-600"><summary className="min-h-8 cursor-pointer py-2">Source identifiers</summary><p className="break-all">File {metadata.file.id}</p><p className="break-all">Source message {metadata.file.sourceMessageId}</p><p className="break-all">SHA-256 {metadata.file.sha256}</p></details>}
-      <div className="mt-4 rounded-lg bg-sky-50 p-3"><h4 className="text-sm font-semibold">Payment allocated to</h4><p className="mt-1 text-sm">{table.propertyName} · {row.label} · {table.periodLabel}</p>
+      <div className="mt-4 rounded-lg bg-sky-50 p-3"><h4 className="text-sm font-semibold">Payment allocated to</h4><p className="mt-1 text-sm">{table.propertyName} · {row.label}{reviewOnly ? ' · source allocation' : ` · ${table.periodLabel}`}</p>
         {allocation ? <><Field label="Rent" value={rentCurrency(allocation.rent)} /><Field label="Deposit" value={rentCurrency(allocation.deposit)} /><Field label="Held / allocated credit" value={rentCurrency(allocation.credit)} /></> : <p className="mt-2 text-sm text-amber-900">Allocation breakdown unavailable. Refresh or review the allocation before confirming.</p>}
-        {row.rentBalance && <p className="mt-3 text-xs text-slate-600">{rentCurrency(rentToReceive(row.rentBalance))} still to receive. Pending rent is already excluded from this balance.</p>}
-        {metadata && !matchesContext && <p role="alert" className="mt-2 text-sm text-red-900">This payment’s allocation changed. Refresh the room before reviewing it.</p>}
+        {!reviewOnly && row.rentBalance && <p className="mt-3 text-xs text-slate-600">{rentCurrency(rentToReceive(row.rentBalance))} still to receive. Pending rent is already excluded from this balance.</p>}
+        {!reviewOnly && metadata && !matchesContext && <p role="alert" className="mt-2 text-sm text-red-900">This payment’s allocation changed. Refresh the room before reviewing it.</p>}
       </div>
-      {signed ? <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-900"><Check size={16} className="mr-2 inline" />Payment confirmed{metadata?.signedOffAt && <span className="mt-1 block text-xs font-normal">{date(metadata.signedOffAt)} · {metadata.signedOffBy || 'Staff'}</span>}</p> : <button className={primaryButton + ' mt-4 w-full hover:bg-sky-800'} disabled={!canConfirm} onClick={confirm}>{pending ? 'Confirming…' : `Confirm ${rentCurrency(payment.amount)} payment`}</button>}
-      {!signed && <p className="mt-2 text-xs text-slate-600">Confirm only after checking the source and allocation. This records your staff sign-off.</p>}
+      {signed ? <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-900"><Check size={16} className="mr-2 inline" />Payment confirmed{metadata?.signedOffAt && <span className="mt-1 block text-xs font-normal">{date(metadata.signedOffAt)} · {metadata.signedOffBy || 'Staff'}</span>}</p> : reviewOnly ? <p className="mt-4 text-sm text-amber-900">This source belongs to another billing period. Review its allocation in the existing unit tools.</p> : <button className={primaryButton + ' mt-4 w-full hover:bg-sky-800'} disabled={!canConfirm} onClick={confirm}>{pending ? 'Confirming…' : `Confirm ${rentCurrency(payment.amount)} payment`}</button>}
+      {!signed && !reviewOnly && <p className="mt-2 text-xs text-slate-600">Confirm only after checking the source and allocation. This records your staff sign-off.</p>}
       {error && <div role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}<button className="mt-2 block min-h-11 font-semibold underline" onClick={() => { setRetry(value => value+1); onRefresh(); }}>Refresh review</button></div>}
       {notice && <p role="status" className="mt-2 text-sm text-emerald-900">{notice}</p>}
       <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline underline-offset-4" href={correctionHref}>{signed ? 'Review allocation or reverse confirmation' : 'Correct allocation / find another payment'}</a>

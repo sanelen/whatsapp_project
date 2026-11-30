@@ -1,3 +1,4 @@
+import { buildDepositReview, type DepositReview, type DepositReviewEntry } from './room-deposit-review';
 import { readAllRows } from '@/lib/read-all-rows';
 import { calculateRentBalance, southAfricaDate, sumRentBalances, type CollectionRoom } from '@/lib/rent-collections';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -473,6 +474,8 @@ export type UnitTableRow = {
   depositAmount: number;
   /** Running deposit-ledger balance for this unit (all periods, non-reversed). */
   depositBalance: number;
+  /** Separate, occupancy-scoped deposit review; never part of monthly rent. */
+  depositReview?: DepositReview;
   /** Deposit amount accepted out of this period's matched references. */
   depositContributedAmount: number;
   depositSplit: DepositSplitSuggestion | null;
@@ -1401,6 +1404,21 @@ export async function readPropertyUnitsTable(
   const previousOccupanciesByUnit = new Map<string, UnitOccupancyRow[]>();
   const previousOccupancyCountByUnit = new Map<string, number>();
   const depositBalanceByOccupancy = new Map<string, number>();
+  const depositReviewByOccupancy = new Map<string, DepositReviewEntry[]>();
+  const depositReviewByUnit = new Map<string, DepositReviewEntry[]>();
+  type DepositSourceRow = {
+    id: string; amount: number | string; entry_type?: string; created_at: string | null; reference_text: string;
+    payment: null | { id: string; reference: string; amount: number | string; transaction_at: string | null; received_at: string; unit_payment_period_id: string | null; signed_off: boolean };
+  };
+  const depositReviewEntry = (entry: DepositSourceRow): DepositReviewEntry => ({
+    id: entry.id, amount: toMoney(entry.amount), kind: entry.entry_type ?? 'contribution', recordedAt: entry.created_at,
+    reference: entry.reference_text,
+    payment: entry.payment ? {
+      id: entry.payment.id, reference: entry.payment.reference, amount: toMoney(entry.payment.amount),
+      transactionDate: transactionDateOnly(entry.payment.transaction_at, entry.payment.received_at),
+      periodId: entry.payment.unit_payment_period_id, signedOff: entry.payment.signed_off,
+    } : null,
+  });
   let hasDepositLifecycle = false;
   if (unitIds.length > 0) {
     const { data: occupancies, error: occupanciesError } = await admin
@@ -1437,7 +1455,7 @@ export async function readPropertyUnitsTable(
       if (occupancyIds.length > 0) {
         const { data: ledgerRows, error: ledgerError } = await admin
           .from('deposit_ledger_entries')
-          .select('unit_occupancy_id,amount')
+          .select('id,unit_occupancy_id,amount,entry_type,created_at,reference_text,payment:payment_references!payment_reference_id(id,reference,amount,transaction_at,received_at,unit_payment_period_id,signed_off)')
           .in('unit_occupancy_id', occupancyIds)
           .is('reversed_at', null);
         if (ledgerError && !isMissingRelation(ledgerError)) {
@@ -1446,6 +1464,9 @@ export async function readPropertyUnitsTable(
         for (const row of ledgerRows ?? []) {
           const occupancyId = row.unit_occupancy_id as string | null;
           if (!occupancyId) continue;
+          const entries = depositReviewByOccupancy.get(occupancyId) ?? [];
+          entries.push(depositReviewEntry(row as unknown as DepositSourceRow));
+          depositReviewByOccupancy.set(occupancyId, entries);
           depositBalanceByOccupancy.set(
             occupancyId,
             roundMoney((depositBalanceByOccupancy.get(occupancyId) ?? 0) + toMoney(row.amount as number | string))
@@ -1514,7 +1535,7 @@ export async function readPropertyUnitsTable(
   if (unitIds.length > 0) {
     const { data: contributions, error: contributionsError } = await admin
       .from('deposit_contributions')
-      .select('unit_id,payment_reference_id,amount')
+      .select('id,unit_id,payment_reference_id,amount,created_at,reference_text,payment:payment_references!payment_reference_id(id,reference,amount,transaction_at,received_at,unit_payment_period_id,signed_off)')
       .in('unit_id', unitIds)
       .is('reversed_at', null);
     if (contributionsError && !isMissingRelation(contributionsError)) {
@@ -1523,6 +1544,9 @@ export async function readPropertyUnitsTable(
     for (const contribution of contributions ?? []) {
       const amount = toMoney(contribution.amount as number | string);
       const unitId = contribution.unit_id as string;
+      const entries = depositReviewByUnit.get(unitId) ?? [];
+      entries.push(depositReviewEntry(contribution as unknown as DepositSourceRow));
+      depositReviewByUnit.set(unitId, entries);
       depositBalanceByUnit.set(unitId, roundMoney((depositBalanceByUnit.get(unitId) ?? 0) + amount));
       const referenceId = contribution.payment_reference_id as string | null;
       if (referenceId) {
@@ -1921,6 +1945,9 @@ export async function readPropertyUnitsTable(
       outstandingAmount: statusState.outstandingAmount,
       depositAmount,
       depositBalance,
+      depositReview: buildDepositReview(depositAmount, hasDepositLifecycle
+        ? (depositOccupancy ? depositReviewByOccupancy.get(depositOccupancy.id) ?? [] : [])
+        : depositReviewByUnit.get(unit.id) ?? []),
       depositContributedAmount,
       depositSplit: statusState.depositSplit,
       creditBalance,

@@ -37,3 +37,21 @@ test('preview identity is bound to hash and page; release credential cannot requ
   assert.throws(()=>evidencePreviewKey('org','../source',1)); assert.throws(()=>evidencePreviewKey('org','a'.repeat(64),0));
   assert.equal(releaseRequestAllowed('GET',new URL('https://example.test/api/monthly-payments/evidence?referenceId=secret&mode=original'),undefined,'p'),false);
 });
+
+test('confirmed instalment plus pending top-up preserves the confirmed shortfall without requesting it twice', () => {
+  const references = [{id:'first',amount:2200,signed_off:true},{id:'topup',amount:200,signed_off:false}];
+  const before = calculateRentBalance({period,references,now});
+  assert.deepEqual([before.confirmedAmount,before.pendingAmount,before.outstandingAmount,rentToReceive(before)],[2200,200,200,0]);
+  const after = calculateRentBalance({period,references:references.map(r=>({...r,signed_off:true})),now});
+  assert.deepEqual([after.confirmedAmount,after.pendingAmount,after.outstandingAmount,rentToReceive(after)],[2400,0,0,0]);
+});
+test('multiple pending instalments and a mixed deposit/credit receipt use only allocated rent', () => {
+  const references = [{id:'first',amount:1000,signed_off:false},{id:'mixed',amount:4000,signed_off:false}];
+  const input={period,references,depositByReference:{mixed:2500},creditFromReference:{mixed:300},now};
+  const before=calculateRentBalance(input);
+  assert.deepEqual([before.confirmedAmount,before.pendingAmount,rentToReceive(before)],[0,2200,200]);
+  const after=calculateRentBalance({...input,references:references.map(r=>({...r,signed_off:true}))});
+  assert.deepEqual([after.confirmedAmount,after.pendingAmount,rentToReceive(after)],[2200,0,200]);
+  const depositOnly=calculateRentBalance({...input,references:[{id:'mixed',amount:2500,signed_off:true}],creditFromReference:{}});
+  assert.equal(depositOnly.confirmedAmount,0); assert.equal(rentToReceive(depositOnly),2400);
+});
