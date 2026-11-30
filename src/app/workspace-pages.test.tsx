@@ -68,7 +68,7 @@ test('recent-month strip distinguishes imported money from matched progress', ()
 
 test('monthly payments property page renders the per-unit units table', () => {
   const source = readFileSync('src/app/monthly-payments/[propertyId]/page.tsx', 'utf8');
-  assert.match(source, /<UnitsTable table={table} initialUnitId={unitId} \/>/);
+  assert.match(source, /<UnitsTable table={table} initialUnitId={unitId} reviewReturnHref=/);
   assert.match(source, /readPropertyUnitsTable/);
   assert.match(source, /await requireUser\(\)/);
 });

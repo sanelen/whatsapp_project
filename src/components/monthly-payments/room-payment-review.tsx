@@ -1,0 +1,196 @@
+'use client';
+/* eslint-disable @next/next/no-img-element -- Authenticated private blob previews must not use the public image optimizer. */
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Check, ChevronRight, FileText, X } from 'lucide-react';
+import type { PropertyUnitsTable, UnitTableRow } from '@/lib/monthly-payments';
+import type { PaymentEvidenceMetadata } from '@/lib/payment-evidence';
+import { naturalRoomOrder, paymentAllocation, reviewReturnPath, roomReviewStatus } from '@/lib/room-review';
+import { rentCurrency, rentToReceive } from '@/lib/rent-collections';
+
+const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:border-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60';
+const primaryButton = button.replace('border-slate-300 bg-white', 'border-sky-700 bg-sky-700').replace('text-slate-800', 'text-white');
+const subscribePhone = (callback: () => void) => { const media = window.matchMedia('(max-width: 639px)'); media.addEventListener('change', callback); return () => media.removeEventListener('change', callback); };
+const phoneSnapshot = () => window.matchMedia('(max-width: 639px)').matches;
+const serverSnapshot = () => false;
+const date = (value: string | null) => value ? new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' }).format(new Date(value.length === 10 ? `${value}T12:00:00Z` : value)) : 'Date not recorded';
+
+export function RoomPaymentReview({ propertyId, period, initialUnitId, initialReceiptId, refreshKey, onRefresh }: {
+  propertyId: string; period: string; initialUnitId?: string; initialReceiptId?: string; refreshKey?: boolean; onRefresh: () => void;
+}) {
+  const [table, setTable] = useState<PropertyUnitsTable | null>(null);
+  const [unitId, setUnitId] = useState(initialUnitId ?? '');
+  const [receiptId, setReceiptId] = useState(initialReceiptId ?? '');
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, serverSnapshot);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/monthly-payments/room-review?${new URLSearchParams({ property: propertyId, period })}`, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => { const payload = await response.json(); if (!response.ok) throw new Error(payload.error); return payload.data as PropertyUnitsTable; })
+      .then(data => { setTable(data); setError(''); })
+      .catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not load rooms'); });
+    return () => controller.abort();
+  }, [propertyId, period, revision, refreshKey]);
+  function refresh() { setRevision(value => value + 1); onRefresh(); }
+  const rooms = naturalRoomOrder(table?.rows ?? []);
+  const selected = rooms.find(room => room.unitId === unitId) ?? rooms[0];
+  function choose(id: string, payment = '') {
+    setUnitId(id); setReceiptId(payment);
+    window.history.replaceState(null, '', reviewReturnPath(propertyId, period, id, payment));
+  }
+  if (!table) return <section aria-label="Room review" className="rounded-xl border border-slate-200 bg-white p-6"><p role={error ? 'alert' : 'status'}>{error || 'Loading rooms…'}</p>{error && <button className={button + ' mt-3'} onClick={refresh}>Retry room review</button>}</section>;
+  const detail = selected ? <RoomDetail key={`${selected.unitId}:${period}`} row={selected} table={table} initialReceiptId={receiptId}
+    onSelectReceipt={id => choose(selected.unitId, id)} onRefresh={refresh} revision={revision} /> : null;
+  return <section aria-label={`${table.propertyName} room review`}>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600"><p>{table.periodLabel} · {rooms.length} rooms</p><p>Staff sign-off stays manual</p></div>
+    {error && <div role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-red-900">{error} <button className="underline" onClick={refresh}>Retry</button></div>}
+    {!selected ? <p className="rounded-xl bg-white p-6">No rooms are recorded for this building.</p> : phone ?
+      <div className="space-y-3" aria-label="Rooms in order">{rooms.map(room => <article key={room.unitId} id={`room-${room.unitId}`} className={`min-w-0 overflow-hidden rounded-xl border bg-white ${selected.unitId === room.unitId ? 'border-sky-600' : 'border-slate-200'}`}>
+        <button aria-expanded={selected.unitId === room.unitId} aria-controls={`review-${room.unitId}`} onClick={() => choose(room.unitId)} className="flex min-h-16 w-full items-center justify-between gap-3 p-4 text-left focus-visible:outline-2 focus-visible:outline-sky-700">
+          <span className="min-w-0"><strong className="block text-lg">{room.label}</strong><span className="block text-xs text-slate-600">{room.rentBalance ? roomReviewStatus(room.rentBalance, room.status === 'blocked') : 'Balance unavailable'}</span></span>
+          <span className="shrink-0 text-right"><strong className="block text-sm tabular-nums">{room.rentBalance ? rentCurrency(rentToReceive(room.rentBalance)) : '—'}</strong><span className="text-xs text-slate-600">still to receive</span></span>
+        </button>
+        {selected.unitId === room.unitId && <div id={`review-${room.unitId}`} className="border-t border-slate-200">{detail}</div>}
+      </article>)}</div> :
+      <div className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-4">
+        <nav aria-label={`${table.propertyName} rooms`} className="flex flex-col items-start gap-1 pt-2">{rooms.map(room => {
+          const status = room.rentBalance ? roomReviewStatus(room.rentBalance, room.status === 'blocked') : 'Balance unavailable';
+          const active = selected.unitId === room.unitId;
+          return <button key={room.unitId} title={`${room.label} · ${status}`} aria-label={`${room.label} — ${status}`} aria-pressed={active} onClick={() => choose(room.unitId)}
+            className={`relative flex min-h-9 items-center justify-between gap-1 rounded-l-md border px-2 py-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-800 [@media(pointer:coarse)]:min-h-11 ${active ? 'w-[72px] border-sky-700 bg-sky-700 font-bold text-white shadow-sm after:absolute after:-right-2 after:top-1/2 after:-translate-y-1/2 after:border-y-8 after:border-l-8 after:border-y-transparent after:border-l-sky-700' : 'w-16 border-slate-200 bg-white text-slate-700 hover:bg-sky-50'}`}>
+            <span className="min-w-0 break-words">{room.label.replace(/^room\s*/i, '') || room.label}</span><span aria-hidden="true">{room.rentBalance?.pendingAmount ? '!' : status === 'Rent covered' ? '✓' : '·'}</span>
+          </button>;
+        })}</nav>
+        <article className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">{detail}
+          <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-600"><span>{rooms.findIndex(room => room.unitId === selected.unitId) + 1} of {rooms.length} rooms</span>
+            <button className={button} disabled={selected.unitId === rooms.at(-1)?.unitId} onClick={() => { const next = rooms[rooms.findIndex(room => room.unitId === selected.unitId) + 1]; if (next) choose(next.unitId); }}>Next room <ChevronRight size={16} /></button></div>
+        </article>
+      </div>}
+  </section>;
+}
+
+function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, revision }: {
+  row: UnitTableRow; table: PropertyUnitsTable; initialReceiptId: string; onSelectReceipt: (id: string) => void; onRefresh: () => void; revision: number;
+}) {
+  const [selectedId, setSelectedId] = useState(initialReceiptId);
+  const payments = row.matchedReferences;
+  const payment = payments.find(item => item.id === selectedId) ?? payments.find(item => !item.signedOff) ?? payments[0];
+  const returnHref = reviewReturnPath(table.propertyId, table.periodKey, row.unitId, payment?.id);
+  const correctionHref = `/monthly-payments/${table.propertyId}?${new URLSearchParams({ period: table.periodKey, unitId: row.unitId, returnTo: returnHref })}`;
+  const balance = row.rentBalance;
+  return <div className="min-w-0 p-4 sm:p-5">
+    <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-slate-500">{table.propertyName} · {row.occupancy === 'occupied' ? 'Occupied' : 'Vacant'}</p><h2 className="mt-1 text-2xl font-semibold">{row.label}</h2>{row.depositLifecycle.tenantDisplayName && <p className="mt-1 text-sm text-slate-600">{row.depositLifecycle.tenantDisplayName}</p>}</div>
+      <span className="rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">{balance ? roomReviewStatus(balance, row.status === 'blocked') : 'Balance unavailable'}</span></header>
+    {balance && <>
+      <div className="mt-5 grid grid-cols-3 gap-3"><ReviewMetric label="Still to receive" amount={rentToReceive(balance)} /><ReviewMetric label="Confirmed rent" amount={balance.confirmedAmount} /><ReviewMetric label="Awaiting sign-off" amount={balance.pendingAmount} /></div>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600"><span>Expected {rentCurrency(balance.expectedAmount)}</span><span>Due {date(balance.dueDate)}{balance.dueDate && balance.overdueAmount === 0 ? ' · not overdue' : ''}</span>{row.creditAppliedAmount > 0 && <span>{rentCurrency(row.creditAppliedAmount)} credit applied</span>}</div>
+      {balance.excessAmount > 0 && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{rentCurrency(balance.excessAmount)} excess needs allocation review before confirmation.</p>}
+    </>}
+    <section className="mt-5 border-t border-slate-200 pt-4" aria-label={`${row.label} payments`}>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{payment ? 'Payment to check' : 'No matched payment'}</h3>{payments.length > 1 && <label className="text-xs text-slate-600">Receipt<select aria-label="Select receipt" className="mt-1 block min-h-11 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900" value={payment?.id} onChange={event => { setSelectedId(event.target.value); onSelectReceipt(event.target.value); }}>{payments.map(item => <option key={item.id} value={item.id}>{item.reference} · {rentCurrency(item.amount)}{item.signedOff ? ' · confirmed' : ' · pending'}</option>)}</select></label>}</div>
+      {payment ? <PaymentTile key={`${payment.id}:${revision}:${payment.signedOff}`} payment={payment} row={row} table={table} correctionHref={correctionHref} onRefresh={onRefresh} revision={revision} /> :
+        <div className="mt-4 rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-600"><p>{row.creditAppliedAmount > 0 ? 'This month includes applied credit. No bank receipt is matched to this room for this period.' : 'No payment is matched to this room for this billing month.'}</p><p className="mt-2">Missing evidence does not establish nonpayment.</p><a className={button + ' mt-4'} href={correctionHref}>Find or allocate a payment</a></div>}
+    </section>
+    <details className="mt-5 border-t border-slate-200 pt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-sky-900">Recent payment history</summary><p className="mb-2 text-xs text-slate-600">Recorded receipts and allocations only; missing entries do not prove arrears.</p>{row.recentPayments.length ? row.recentPayments.map(item => <div key={item.id} className="border-t border-slate-100 py-2 text-sm"><p className="break-words font-semibold">{item.reference} · {rentCurrency(item.amount)}</p><p className="text-xs text-slate-600">{date(item.transactionDate)} · {item.periodStart?.slice(0,7) ?? 'Unallocated'} · {item.signedOff ? 'Confirmed' : 'Awaiting sign-off'}</p></div>) : <p className="text-sm text-slate-600">No recorded receipts in the available history.</p>}</details>
+  </div>;
+}
+function ReviewMetric({ label, amount }: { label: string; amount: number }) { return <div><p className="text-xs text-slate-600">{label}</p><p className="mt-1 break-words text-lg font-semibold tabular-nums sm:text-xl">{rentCurrency(amount)}</p></div>; }
+
+function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision }: {
+  payment: UnitTableRow['matchedReferences'][number]; row: UnitTableRow; table: PropertyUnitsTable; correctionHref: string; onRefresh: () => void; revision: number;
+}) {
+  const [metadata, setMetadata] = useState<PaymentEvidenceMetadata | null>(null);
+  const [error, setError] = useState('');
+  const [previewError, setPreviewError] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [original, setOriginal] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const busy = useRef(false);
+  const endpoint = `/api/monthly-payments/evidence?referenceId=${encodeURIComponent(payment.id)}`;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(endpoint, { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      const result = await response.json(); if (!response.ok) throw new Error(result.error); return result.data;
+    }).then(data => { setMetadata(data); setError(''); }).catch(error => { if (!controller.signal.aborted) setError(error.message ?? 'Review unavailable'); });
+    return () => controller.abort();
+  }, [endpoint, retry, revision, payment.signedOff]);
+  // Fetch the selected preview as an authenticated private response. Blob URLs die with this tile.
+  useEffect(() => {
+    if (!metadata?.file?.isPdf) return;
+    const controller = new AbortController(); let url = '';
+    fetch(`${endpoint}&mode=preview`, { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok) throw new Error('Preview unavailable'); return response.blob();
+    }).then(blob => { if (controller.signal.aborted) return; url = URL.createObjectURL(blob); setPreviewUrl(url); })
+      .catch(() => { if (!controller.signal.aborted) setPreviewError(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [endpoint, metadata]);
+  const allocation = paymentAllocation(row, payment.id);
+  const matchesContext = metadata?.propertyId === table.propertyId && metadata?.unitId === row.unitId && metadata?.periodId === row.periodId
+    && metadata.amount === payment.amount && metadata.reference === payment.reference && Boolean(allocation)
+    && Math.abs(metadata.allocation.rent - allocation!.rent) < 0.001 && Math.abs(metadata.allocation.deposit - allocation!.deposit) < 0.001 && Math.abs(metadata.allocation.credit - allocation!.credit) < 0.001;
+  const signed = payment.signedOff || metadata?.signedOff || confirmed;
+  const canConfirm = !signed && !pending && matchesContext && Boolean(metadata?.reviewVersion) && Boolean(allocation)
+    && row.status !== 'blocked' && !row.rentBalance?.chargeMissing && (row.rentBalance?.excessAmount ?? 0) === 0;
+  async function confirm() {
+    if (!canConfirm || busy.current) return;
+    busy.current = true; setPending(true); setError('');
+    try {
+      const response = await fetch('/api/monthly-payments/references', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sign_off', paymentReferenceId: payment.id, reviewVersion: metadata!.reviewVersion }) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error ?? 'Confirmation failed');
+      setConfirmed(true); setNotice('Payment confirmed. Refreshing room balances…'); onRefresh();
+    } catch (error) { setError(error instanceof Error ? error.message : 'Confirmation failed'); setMetadata(null); setPreviewUrl(''); }
+    finally { busy.current = false; setPending(false); }
+  }
+  return <div className="mt-4 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+    <section aria-label="Payment proof" className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <h4 className="text-sm font-semibold">Proof preview</h4>
+      {previewUrl ? <img src={previewUrl} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="mt-3 h-auto max-h-[560px] w-full rounded border border-slate-200 bg-white object-contain object-top" /> :
+        <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Preview unavailable. You can still open the original PDF.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
+      {metadata?.file && <><p className="mt-2 break-all text-xs text-slate-600">{metadata.file.name}{metadata.file.isPdf ? ` · page ${metadata.file.page}` : ''}</p>{metadata.file.isPdf && <button className={button + ' mt-3 w-full'} onClick={() => setOriginal(true)}><FileText size={16} />View original PDF</button>}</>}
+      {previewError && <button className="mt-2 min-h-11 text-sm font-semibold text-sky-800 underline" onClick={() => { setPreviewError(false); setRetry(value => value+1); }}>Retry preview</button>}
+    </section>
+    <section className="min-w-0" aria-label="Payment allocation and confirmation">
+      <p className="text-xs text-slate-600">Payment reference</p><h4 className="mt-1 break-words text-xl font-semibold [overflow-wrap:anywhere]">{payment.reference}</h4>
+      <Field label="Received" value={rentCurrency(payment.amount)} /><Field label="Date" value={date(payment.transactionDate)} />
+      <Field label="Destination" value={(metadata?.accountSuffix ?? payment.accountSuffix) ? `Account •••• ${metadata?.accountSuffix ?? payment.accountSuffix}` : 'Account not recorded'} />
+      <Field label="Source" value={metadata?.file ? metadata.file.archived ? 'Bank import · archived original' : 'Bank import · stored source' : metadata ? 'Source not linked' : 'Loading…'} />
+      {metadata?.file?.sourceMessageId && <details className="mt-2 text-xs text-slate-600"><summary className="min-h-8 cursor-pointer py-2">Source identifiers</summary><p className="break-all">File {metadata.file.id}</p><p className="break-all">Source message {metadata.file.sourceMessageId}</p><p className="break-all">SHA-256 {metadata.file.sha256}</p></details>}
+      <div className="mt-4 rounded-lg bg-sky-50 p-3"><h4 className="text-sm font-semibold">Payment allocated to</h4><p className="mt-1 text-sm">{table.propertyName} · {row.label} · {table.periodLabel}</p>
+        {allocation ? <><Field label="Rent" value={rentCurrency(allocation.rent)} /><Field label="Deposit" value={rentCurrency(allocation.deposit)} /><Field label="Held / allocated credit" value={rentCurrency(allocation.credit)} /></> : <p className="mt-2 text-sm text-amber-900">Allocation breakdown unavailable. Refresh or review the allocation before confirming.</p>}
+        {row.rentBalance && <p className="mt-3 text-xs text-slate-600">{rentCurrency(rentToReceive(row.rentBalance))} still to receive. Pending rent is already excluded from this balance.</p>}
+        {metadata && !matchesContext && <p role="alert" className="mt-2 text-sm text-red-900">This payment’s allocation changed. Refresh the room before reviewing it.</p>}
+      </div>
+      {signed ? <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-900"><Check size={16} className="mr-2 inline" />Payment confirmed{metadata?.signedOffAt && <span className="mt-1 block text-xs font-normal">{date(metadata.signedOffAt)} · {metadata.signedOffBy || 'Staff'}</span>}</p> : <button className={primaryButton + ' mt-4 w-full hover:bg-sky-800'} disabled={!canConfirm} onClick={confirm}>{pending ? 'Confirming…' : `Confirm ${rentCurrency(payment.amount)} payment`}</button>}
+      {!signed && <p className="mt-2 text-xs text-slate-600">Confirm only after checking the source and allocation. This records your staff sign-off.</p>}
+      {error && <div role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}<button className="mt-2 block min-h-11 font-semibold underline" onClick={() => { setRetry(value => value+1); onRefresh(); }}>Refresh review</button></div>}
+      {notice && <p role="status" className="mt-2 text-sm text-emerald-900">{notice}</p>}
+      <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline underline-offset-4" href={correctionHref}>{signed ? 'Review allocation or reverse confirmation' : 'Correct allocation / find another payment'}</a>
+    </section>
+    {original && <OriginalPdf endpoint={endpoint} reference={payment.reference} onClose={() => setOriginal(false)} />}
+  </div>;
+}
+function Field({ label, value }: { label: string; value: string }) { return <div className="flex justify-between gap-3 border-b border-slate-200/70 py-2 text-sm"><span className="text-slate-600">{label}</span><strong className="min-w-0 break-words text-right font-semibold">{value}</strong></div>; }
+
+function OriginalPdf({ endpoint, reference, onClose }: { endpoint: string; reference: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [url, setUrl] = useState(''); const [error, setError] = useState('');
+  useEffect(() => {
+    const element = dialog.current; element?.showModal();
+    const controller = new AbortController(); let objectUrl = '';
+    fetch(`${endpoint}&mode=original`, { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok) { const data = await response.json(); throw new Error(data.error); } return response.blob();
+    }).then(blob => { if (controller.signal.aborted) return; objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message ?? 'Original unavailable'); });
+    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); element?.close(); };
+  }, [endpoint]);
+  return <dialog ref={dialog} onCancel={event => { event.preventDefault(); onClose(); }} aria-label={`Original PDF — ${reference}`} className="fixed inset-0 m-auto h-[92dvh] max-h-[92dvh] w-[96vw] max-w-5xl overflow-hidden rounded-xl border border-slate-300 bg-white p-0 shadow-xl backdrop:bg-slate-950/60">
+    <div className="flex h-full min-w-0 flex-col"><header className="flex items-center justify-between gap-3 border-b border-slate-200 p-3"><h3 className="truncate text-sm font-semibold">Original PDF · {reference}</h3><button autoFocus className={button} onClick={onClose}><X size={16} />Close PDF</button></header>
+      {error ? <p role="alert" className="p-5 text-red-900">{error}</p> : url ? <><iframe title={`Original PDF for ${reference}`} src={url} className="min-h-0 w-full flex-1 border-0" /><p className="p-2 text-xs text-slate-600">If your browser cannot display PDFs, <a href={url} download="payment-evidence.pdf" className="text-sky-800 underline">download the original</a>. Close returns to the same room and receipt.</p></> : <p role="status" className="p-5">Loading original PDF…</p>}
+    </div>
+  </dialog>;
+}

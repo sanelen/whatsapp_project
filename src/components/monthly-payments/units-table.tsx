@@ -106,9 +106,11 @@ async function postReferenceAction<T = unknown>(body: Record<string, string | nu
 export function UnitsTable({
   table,
   initialUnitId,
+  reviewReturnHref,
 }: {
   table: PropertyUnitsTable;
   initialUnitId?: string;
+  reviewReturnHref?: string;
 }) {
   const base = `/monthly-payments/${table.propertyId}`;
   const roomManagerBase = `/monthly-payments/locations/${table.propertyId}?period=${table.periodKey}`;
@@ -1390,7 +1392,7 @@ export function UnitsTable({
       <div className="flex min-h-screen flex-col lg:flex-row">
         <MonthlyPaymentsNavigation
           active="units"
-          collectionsHref={`/monthly-payments/follow-up?period=${table.periodKey}&building=${table.propertyId}`}
+          collectionsHref={reviewReturnHref ?? `/monthly-payments/follow-up?period=${table.periodKey}&building=${table.propertyId}`}
           operationsHref={`${base}?period=${table.periodKey}`}
           referencePoolHref={`/monthly-payments/reconcile?period=${table.periodKey}`}
           importAuditHref={`/monthly-payments/import-audit?period=${table.periodKey}`}
@@ -1398,6 +1400,7 @@ export function UnitsTable({
 
         <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
           <div className="mx-auto max-w-[960px]">
+            {reviewReturnHref && <Link href={reviewReturnHref} className="mb-4 inline-flex min-h-11 items-center rounded-lg border border-sky-700 bg-white px-4 text-sm font-semibold text-sky-900">← Return to room review</Link>}
             <nav className="text-[13px] text-[#8a8578]">
               <Link href={`/monthly-payments/follow-up?period=${table.periodKey}&building=${table.propertyId}`} className="hover:text-[#292524]">
                 {table.organizationLabel}

@@ -1057,8 +1057,16 @@ export async function removeUnitMatchRule(input: {
 export async function signOffMatchedReference(input: {
   paymentReferenceId: string;
   actor: string;
+  reviewVersion?: string;
 }) {
   const admin = getSupabaseAdmin();
+  if (input.reviewVersion !== undefined) {
+    const { data, error } = await admin.rpc('confirm_reviewed_payment', {
+      reference_id: input.paymentReferenceId, review_version: input.reviewVersion, staff_actor: input.actor,
+    });
+    if (error) throw new MonthlyPaymentsDomainError(error.message, { code: 'REVIEW_CHANGED' });
+    return data as { signedOff: boolean; persistedStatus: string };
+  }
   const { data: reference, error: referenceError } = await admin
     .from('payment_references')
     .select('id,organization_id,property_id,unit_id,unit_payment_period_id,reference,amount,signed_off,bank_import_entry_id')

@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
         unitId?: string;
         unitPaymentPeriodId?: string;
         paymentReferenceId?: string;
+        reviewVersion?: string;
         destination?: 'current' | 'arrears' | 'advance' | 'deposit';
         selectedPeriodKey?: string;
         targetPeriodKey?: string;
@@ -169,8 +170,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'sign_off') {
+      if (body.reviewVersion !== undefined && (typeof body.reviewVersion !== 'string' || !/^[a-f0-9]{32}$/.test(body.reviewVersion))) return NextResponse.json({ error: 'A current payment review is required' }, { status: 400 });
       const data = await signOffMatchedReference({
         paymentReferenceId,
+        reviewVersion: body.reviewVersion,
         actor: user.email ?? user.id,
       });
       return NextResponse.json({ success: true, data });

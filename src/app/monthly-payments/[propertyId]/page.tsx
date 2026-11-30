@@ -7,11 +7,11 @@ export default async function PropertyUnitsPage({
   searchParams,
 }: {
   params: Promise<{ propertyId: string }>;
-  searchParams: Promise<{ period?: string; unitId?: string }>;
+  searchParams: Promise<{ period?: string; unitId?: string; returnTo?: string }>;
 }) {
   await requireUser();
   const { propertyId } = await params;
-  const { period, unitId } = await searchParams;
+  const { period, unitId, returnTo } = await searchParams;
   const table = await readPropertyUnitsTable(propertyId, period);
-  return <UnitsTable table={table} initialUnitId={unitId} />;
+  return <UnitsTable table={table} initialUnitId={unitId} reviewReturnHref={returnTo?.startsWith('/monthly-payments/follow-up?') ? returnTo : undefined} />;
 }

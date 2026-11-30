@@ -3069,3 +3069,12 @@ async function importScoped4079Mailbox(archiveMailbox: BankImportMailboxRow, mai
   if (failures.length) summary.errorMessage = failures.join(' | ');
   return summary;
 }
+
+/** Staff evidence viewer fallback; uses the existing archive, never creates another original. */
+export async function downloadArchivedBankEvidence(driveFileId: string, organizationId: string): Promise<Buffer> {
+  const { data: mailbox, error } = await getSupabaseAdmin().from('bank_import_mailboxes')
+    .select('email_address').eq('organization_id', organizationId).eq('is_active', true).limit(1).maybeSingle();
+  if (error || !mailbox) throw new Error('The archive connection is unavailable');
+  const { accessToken } = await getGoogleAccessToken(mailbox.email_address);
+  return downloadDriveFile(accessToken, driveFileId);
+}
