@@ -330,3 +330,12 @@ PAY-8 multiple-payment extension (30 November): show every receipt assigned to t
 PAY-8 review refinement (1 December): compact selectable receipt cards, one selected proof, explicit post-confirmation next action, three rent balance figures, complete older pending backlog grouped by saved billing month, original-period confirmation, and measurable loading improvements. Desktop ribbons and vertical phone rooms remain; pending/confirmed receipts and deposit/credit allocations stay distinct. Implementation and acceptance: [review](reviews/full-flow-review-2026-12-01-room-review-selector-history.md).
 
 PAY-8 owner-requested polish (1 December): align typography and money columns at 320/390px and desktop, use “To review” for outstanding staff sign-off, and shorten repeated guidance without changing confirmation or accounting semantics. Current/historical context, separate deposit balances and the explicit next action remain visible.
+
+PAY-7 scheduling refinement (1 December 2026): retain the existing daily 07:00
+Africa/Johannesburg Gmail + Drive import and add a daily 15:00 run. The
+afternoon slot must discover arrivals after the morning run; a completed clean
+manual check may satisfy its own slot. Preserve the current billing window,
+source/transaction deduplication, one-running-job lock, manual sign-off and
+existing briefing delivery idempotency. No live import is required for release
+verification. Bank-balance redaction and alternate-account overrides are outside
+this schedule release, per the owner's final scope instruction.

@@ -74,7 +74,7 @@ export function ReconciliationControl({ initialRun, scheduledRun }: { initialRun
         </button>
       </div>
       <div className="mt-3 text-sm text-slate-700" role="status">
-        <p>Automatic Gmail + Drive check: daily 07:00–08:00 SAST. A clean manual check satisfies the day. Imports continue when this page is closed. Financial sign-off stays manual.</p>
+        <p>Automatic Gmail + Drive check: daily 07:00 and 15:00 SAST (start may vary within the hour). A clean manual check satisfies its current slot. Imports continue when this page is closed. Financial sign-off stays manual.</p>
         <p className="mt-1 font-semibold">Latest source status: {sourceCheckState(sourceRun ?? null).replaceAll('_', ' ')}{sourceRun ? ` · ${formatTimestamp(sourceRun.startedAt)}` : ''}</p>
         {sourceRun?.summary.currentCycle && <p>Current cycle exceptions: {sourceRun.summary.currentCycle.failedOrPendingFiles} files · {sourceRun.summary.currentCycle.entriesMissingPaymentReference} receipts missing. Historical/global file backlog: {sourceRun.summary.failedOrPendingFiles}.</p>}
         {sourceRun?.summary.managementAlert && <p>Management briefing: {sourceRun.summary.managementAlert.state === 'sent' ? 'provider accepted (delivery tracked separately)' : sourceRun.summary.managementAlert.state.replaceAll('_', ' ')}.</p>}
