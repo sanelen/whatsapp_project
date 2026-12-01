@@ -185,8 +185,9 @@ function HistoricalPayment({ receiptId, period, currentTable, unitId, correction
   const payment = row && roomReviewPayments(row).find(item => item.id === receiptId);
   if (!table) return <p role={error ? 'alert' : 'status'} className="mt-3 text-sm">{error || `Loading original ${period} allocation…`}{error && <button className={button} onClick={() => { setError(''); setRefresh(value => value + 1); }}>Retry</button>}</p>;
   if (!row || !payment) return <p role="alert" className="mt-3 text-sm">This receipt’s room or billing allocation changed. <a href={correctionHref} className="text-sky-800 underline">Review it in reconciliation</a>.</p>;
+  const originalCorrectionHref = `/monthly-payments/${table.propertyId}?${new URLSearchParams({ period: table.periodKey, unitId, returnTo: reviewReturnPath(currentTable.propertyId, currentTable.periodKey, unitId, receiptId) })}`;
   return <div className="mt-3"><p className="rounded-lg bg-sky-50 p-3 text-sm font-semibold text-sky-950">Original allocation: {table.periodLabel} · {row.label}. Confirmation stays in this billing month.</p>
-    <PaymentTile payment={payment} row={row} table={table} correctionHref={correctionHref} onRefresh={() => { setRefresh(value => value + 1); onRefresh(); }} revision={revision} nextPayment={nextPayment} onNext={onNext} onConfirmed={onConfirmed} />
+    <PaymentTile payment={payment} row={row} table={table} correctionHref={originalCorrectionHref} onRefresh={() => { setRefresh(value => value + 1); onRefresh(); }} revision={revision} nextPayment={nextPayment} onNext={onNext} onConfirmed={onConfirmed} />
   </div>;
 }
 
