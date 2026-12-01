@@ -57,7 +57,7 @@ test('actual unit reader returns both instalments and occupancy deposit entries 
   assert.ok(pageOffsets.includes(500));
   assert.deepEqual(backlogRow.rentBalance,row.rentBalance,'Older pending cash never reduces current rent');
   assert.equal(roomReviewSummary(backlogRow,'2026-12').complete,false);
-  assert.match(roomReviewSummary(backlogRow,'2026-12').label,/502 older payments/);
+  assert.match(roomReviewSummary(backlogRow,'2026-12').label,/502 older to review/);
   backlog=false;
   failLedger=true; await assert.rejects(read,/ledger/); failLedger=false;
   legacy=true; const legacyRow=(await read()).rows[0];

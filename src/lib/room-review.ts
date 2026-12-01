@@ -47,7 +47,9 @@ export function roomReviewSummary(row: UnitTableRow, period: string) {
   const pending = roomReviewPayments(row).filter(payment => !payment.signedOff).length;
   const older = olderReviewPayments(row, period).length;
   const deposit = row.depositReview;
-  const extra = [pending > 0 && `${pending} payments to check`, older > 0 && `${older} older payments to review`, deposit && deposit.pendingAmount > 0 && 'Deposit awaiting review', deposit && deposit.outstandingAmount !== null && deposit.outstandingAmount > 0 && 'Deposit outstanding', (!deposit || deposit.requiredAmount === null) && 'Deposit requirement not recorded'].filter(Boolean);
+  const extra = [pending > 0 && `${pending} to review`, older > 0 && `${older} older to review`, deposit && deposit.pendingAmount > 0 && !pending && !older && 'Deposit to review', deposit && deposit.outstandingAmount !== null && deposit.outstandingAmount > 0 && 'Deposit owing', (!deposit || deposit.requiredAmount === null) && 'Deposit requirement not recorded'].filter(Boolean);
   const complete = rent === 'Rent covered' && !pending && !older && !!deposit && deposit.requiredAmount !== null && deposit.outstandingAmount === 0 && deposit.pendingAmount === 0;
-  return { label: [rent, ...extra].join(' · '), complete };
+  return { label: [pending && rent === 'Awaiting sign-off' ? null : rent, ...extra].filter(Boolean).join(' · '), complete };
 }
+
+export const reviewPaymentDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' }).format(new Date(value.length === 10 ? `${value}T12:00:00Z` : value)) : 'Date not recorded';
