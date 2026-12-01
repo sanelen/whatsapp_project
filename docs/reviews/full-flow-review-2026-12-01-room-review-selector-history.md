@@ -1,6 +1,6 @@
 # Room payment selector, older reviews and loading — 1 December 2026
 
-Pre-release verdict: local acceptance passes; production acceptance pending.
+Core release accepted in production; owner-requested typography polish passes locally and awaits its final deployment.
 
 ## Scope and architecture / product-flow review
 
@@ -85,18 +85,48 @@ room data; metadata allocation/source reads and final version/expiry checks
 run concurrently; PDF rendering is imported only on a cache miss. Fresh auth,
 review version comparisons, uncached financial reads and derivative expiry are
 retained. Only selected proof is fetched; full page/original remain explicit.
-Production comparison pending.
+Production comparison on 121daab in the same ordinary-staff browser: first
+navigation 7,675 ms, immediate reload 5,759 ms, selected R200 proof 4,115 ms.
+These are approximately 43%, 33% and 24% faster, respectively. One comparable
+pair is evidence of the observed improvement, not a device/network benchmark
+or a guarantee. Loading is still several seconds; no financial caching was added.
 
 ## Roadmap fit and tensions
 
 In scope: direct owner extension of PAY-8. REQUIREMENTS and tracker updated;
 dedicated Linear mapping remains a documented gap. The general active Chat
-workstream and PAY-4 debt are unchanged. One tension remains: passing local
-financial/viewport checks is not production acceptance. Release gates and live
-read-only checks must pass before marking this iteration complete.
+workstream and PAY-4 debt are unchanged. The core release has passed both fixture and live acceptance. Final owner-requested polish still needs its own production gates before the iteration is marked complete.
 
 ## Release acceptance
 
-Pending PR, deployment, production smoke/API gates, live loading comparison and
-receipt-integrity recheck. Start-of-check receipt baseline: 330 rows,
-`4fd5693ba172c64794d99a6df1ae935b`. No live confirmation is authorized for testing.
+PR #40 / 121daab deployed with main gate 46602062641 and production gate
+46602246633 passing. PR #41 / 4e37d16 keeps the sole current payment reachable
+from historical review, scopes correction links to the original month and
+suppresses PDF-only actions for legacy CSV sources. Production gate
+46603437461 passed; main gate 46603086648 initially saw a mixed deployment
+revision, then passed on rerun after rollout settled.
+
+Live read-only checks found the two December Room 12 receipts and all three
+older allocated sources (July/August), opened the August allocation without
+changing December totals and verified 320/390px with no document overflow.
+All 330 receipt rows retain digest `4fd5693ba172c64794d99a6df1ae935b`, unchanged
+from the start of acceptance. No real receipt was confirmed or reversed.
+
+## Owner-requested typography and wording polish
+
+Use the app's inherited font, semibold amounts, shared human-readable payment
+dates, aligned monetary baselines and nonbreaking currencies. Card status is
+“To review”; the concise notice explains that recorded rent awaits staff
+sign-off. Shorter room summaries retain older-review counts and deposit owing.
+The selected receipt keeps actual allocations visible while omitting zero
+credit/deposit rows and duplicate success/instruction text. Manual confirm and
+explicit next remain the only sequence; rent and deposit accounting is unchanged.
+
+349 tests, TypeScript, changed-file lint and build/seven artifact checks pass.
+Synthetic 320/390/1280 checks verify equal amount Y coordinates across all three
+rent columns and no page overflow. At 320px, each amount's client and scroll
+width is 77px (no clipping). Confirm/next still retains the receipt then focuses
+the next card. A split receipt still shows rent R2,200, deposit R1,800 and credit
+R400. The polished screenshot is verified at:
+`/Users/macdaddy/.codex/visualizations/2026/12/01/room-review-selector/phone-390-polished-fixture.jpg`
+Final polish release and live check pending.
