@@ -1,6 +1,6 @@
 # Room payment selector, older reviews and loading — 1 December 2026
 
-Core release accepted in production; owner-requested typography polish passes locally and awaits its final deployment.
+Accepted in production, including the owner-requested typography polish and final live browser walkthrough.
 
 ## Scope and architecture / product-flow review
 
@@ -95,7 +95,7 @@ or a guarantee. Loading is still several seconds; no financial caching was added
 
 In scope: direct owner extension of PAY-8. REQUIREMENTS and tracker updated;
 dedicated Linear mapping remains a documented gap. The general active Chat
-workstream and PAY-4 debt are unchanged. The core release has passed both fixture and live acceptance. Final owner-requested polish still needs its own production gates before the iteration is marked complete.
+workstream and PAY-4 debt are unchanged. The complete iteration has passed fixture acceptance, final production gates and the live browser walkthrough.
 
 ## Release acceptance
 
@@ -129,4 +129,43 @@ width is 77px (no clipping). Confirm/next still retains the receipt then focuses
 the next card. A split receipt still shows rent R2,200, deposit R1,800 and credit
 R400. The polished screenshot is verified at:
 `/Users/macdaddy/.codex/visualizations/2026/12/01/room-review-selector/phone-390-polished-fixture.jpg`
-Final polish release and live check pending.
+
+## Final production release and computer-use acceptance
+
+PR #42 deployed as `b624e270e034dcf1af377be3682c5f0017491236`.
+Main gate 46605476611 and deployment gate 46605675373 both passed. Vercel
+production deployment: `9m5LasefDr64CEYo4QdPHDMbsNBw`.
+
+The final signed-in staff Chrome walkthrough verified:
+
+- Building changes to berea and back, room selection and the single-payment
+  layout; Room 12 shows its actual R2,200 and R200 December cards.
+- Switching sources removes the previous image before the matching source
+  loads. The R200 source shows QH ROOM12, account ending 6088 and transaction
+  005449569. Enlargement, zoom/fit, full page and the original PDF work in
+  place, with the same receipt selected after closing.
+- All three older Room 12 receipts remain grouped by July/August allocation.
+  Opening August leaves December balances unchanged. Its legacy CSV source
+  correctly offers no PDF or temporary-image actions; correction links retain
+  the original August period and the current review return URL.
+- Refresh, full reload, correction-page return and browser back preserve the
+  selected Room 12 R200 receipt and current balances.
+- Real production views at 390px and 320px have matching document/viewport
+  widths and scrollable card strips; receipt selection and enlargement work.
+- Room 01's already-confirmed current receipt can navigate to an older payment
+  with Check next and return to its sole current receipt. No live confirmation
+  was performed. Production rooms currently have at most two December receipts;
+  Show all and five-payment confirmation sequencing are fixture evidence only.
+
+Final read-only integrity check: all 330 payment references still have digest
+`4fd5693ba172c64794d99a6df1ae935b`, matching the acceptance baseline. No real
+sign-offs, reversals, allocation edits, imports or messages were performed.
+
+## Requested browser housekeeping and presentation
+
+After the owner closed the old Chrome group, inventory showed only Gmail.
+Opened exactly one new live Room 12 December review tab. Its normal desktop
+view visibly contains both payment cards and the selected R200 source proof.
+Gmail was preserved. The temporary local fixture server was stopped. The
+polished phone image above is synthetic fixture data, not a physical phone or
+an exported real tenant proof. No further browser changes are needed.
