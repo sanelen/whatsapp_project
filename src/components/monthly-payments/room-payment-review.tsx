@@ -121,6 +121,7 @@ function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, 
     <section className="mt-5 border-t border-slate-200 pt-4" aria-label={`${row.label} payments`}>
       <h3 className="font-semibold">Payments for {table.periodLabel} <span className="text-sm font-normal text-slate-600">({payments.length})</span></h3>
       <p className="mt-1 text-xs text-slate-600">{payments.filter(payment => payment.signedOff).length} of {payments.length} confirmed · one sign-off per bank receipt, including splits.</p>
+      {payments.length === 1 && !selectedPayment && <button className={button + ' mt-3'} onClick={() => selectPayment(payments[0].id)}>Review current payment · {rentCurrency(payments[0].amount)}</button>}
       <PaymentSelector payments={payments} selectedId={selectedId} onSelect={selectPayment} />
       {payments.length > 1 && payments.filter(payment => payment.id !== selectedId).map(payment => <div key={payment.id} id={`payment-panel-${payment.id}`} role="tabpanel" aria-labelledby={`payment-tab-${payment.id}`} hidden />)}
       {selectedPayment && <div key={selectedPayment.id} id={`payment-panel-${selectedPayment.id}`} role={payments.length > 1 ? 'tabpanel' : undefined} aria-labelledby={payments.length > 1 ? `payment-tab-${selectedPayment.id}` : undefined} className="mt-3 rounded-xl border border-sky-200 bg-white p-3">
