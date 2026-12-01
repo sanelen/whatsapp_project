@@ -203,6 +203,7 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision,
   const [enlarged, setEnlarged] = useState(false);
   const [temporary, setTemporary] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
+  const [previewFileId, setPreviewFileId] = useState('');
   const [previewFile, setPreviewFile] = useState<PaymentEvidenceMetadata['file']>(null);
   const busy = useRef(false);
   const hydrated = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
@@ -221,10 +222,11 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision,
     const controller = new AbortController(); let url = '';
     fetch(`${endpoint}&mode=preview${temporary ? '&temporary=true' : ''}`, { signal: controller.signal, cache: 'no-store' }).then(async response => {
       if (!response.ok) throw new Error('Preview unavailable'); return response.blob();
-    }).then(blob => { if (controller.signal.aborted) return; url = URL.createObjectURL(blob); setPreviewUrl(url); })
+    }).then(blob => { if (controller.signal.aborted) return; url = URL.createObjectURL(blob); setPreviewFileId(previewFile.id); setPreviewUrl(url); })
       .catch(() => { if (!controller.signal.aborted) setPreviewError(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [endpoint, previewFile?.id, previewFile?.isPdf, previewFile?.previewExpired, temporary, retry]);
+  const displayedPreview = previewFile?.id === previewFileId && (!previewFile.previewExpired || temporary) ? previewUrl : '';
   const allocation = reviewOnly ? metadata?.allocation ?? null : paymentAllocation(row, payment.id);
   const matchesContext = metadata?.propertyId === table.propertyId && metadata?.unitId === row.unitId && metadata?.periodId === row.periodId
     && metadata.amount === payment.amount && metadata.reference === payment.reference && Boolean(allocation)
@@ -246,7 +248,7 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision,
   return <div className="mt-4 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
     <section aria-label="Payment proof" className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <h4 className="text-sm font-semibold">Proof preview</h4>
-      {previewUrl ? <button aria-label="Enlarge source image" className="mt-3 block w-full cursor-zoom-in rounded border border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => setEnlarged(true)}><img src={previewUrl} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="h-auto w-full rounded object-contain object-top" /><span className="block p-2 text-xs font-semibold text-sky-800">Tap image to enlarge · full page available</span></button> :
+      {displayedPreview ? <button aria-label="Enlarge source image" className="mt-3 block w-full cursor-zoom-in rounded border border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => setEnlarged(true)}><img src={displayedPreview} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="h-auto w-full rounded object-contain object-top" /><span className="block p-2 text-xs font-semibold text-sky-800">Tap image to enlarge · full page available</span></button> :
         <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Source image unavailable or incomplete. Open the original PDF to check the evidence.' : metadata?.file?.previewExpired && !temporary ? 'Saved image expired three months after import. The original PDF is retained.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
       {metadata?.file && <><p className="mt-2 break-all text-xs text-slate-600">{metadata.file.name}{metadata.file.isPdf ? ` · page ${metadata.file.page}` : ''}</p>{metadata.file.isPdf && <button className={button + ' mt-3 w-full'} onClick={() => setOriginal(true)}><FileText size={16} />View original PDF</button>}</>}
       {metadata?.file?.previewExpired && !temporary && <button className={button + ' mt-2 w-full'} onClick={() => setTemporary(true)}>Generate temporary image</button>}
@@ -271,7 +273,7 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision,
       {signed && !nextPayment && !reviewOnly && <p className="mt-2 text-sm text-slate-600">All allocated payments checked. Rent and deposit balances are shown separately above.</p>}
       <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline underline-offset-4" href={correctionHref}>{signed ? 'Review allocation or reverse confirmation' : 'Correct allocation / find another payment'}</a>
     </section>
-    {enlarged && previewUrl && <SourceImage previewUrl={previewUrl} endpoint={endpoint} reference={payment.reference} temporary={temporary} onClose={() => setEnlarged(false)} />}
+    {enlarged && displayedPreview && <SourceImage previewUrl={displayedPreview} endpoint={endpoint} reference={payment.reference} temporary={temporary} onClose={() => setEnlarged(false)} />}
     {original && <OriginalPdf endpoint={endpoint} reference={payment.reference} onClose={() => setOriginal(false)} />}
   </div>;
 }
