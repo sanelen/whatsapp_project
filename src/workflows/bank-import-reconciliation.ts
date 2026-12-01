@@ -209,7 +209,7 @@ async function prepareReconciliation(force: boolean, trigger: Trigger, workflowR
 
   const { data: run, error } = await admin
     .from('bank_import_reconciliation_runs')
-    .insert({ organization_id: organizationId, trigger, status: 'running', cadence_hours: trigger === 'scheduled' ? 24 : RECONCILIATION_CADENCE_HOURS, reconciliation_summary: { workflowRunId, stage: 'listing', options } })
+    .insert({ organization_id: organizationId, trigger, status: 'running', cadence_hours: trigger === 'scheduled' ? 8 : RECONCILIATION_CADENCE_HOURS, reconciliation_summary: { workflowRunId, stage: 'listing', options } })
     .select('id')
     .single<{ id: string }>();
   if (error) {

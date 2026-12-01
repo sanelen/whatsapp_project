@@ -53,7 +53,7 @@ export async function readManagementBriefingStatus(propertyId?: string) {
       attemptAt: attempt?.created_at ?? null, ...await readProviderOutcome(attempt, config, transport.phoneId) });
   }
   return { configured: true, recipientSuffix: config.recipient.slice(-4), days: managementBriefingDays, timezone: 'Africa/Johannesburg',
-    importCron: '0 5 * * *', importStartWindow: '07:00–08:00 SAST', afterCleanImportAndMatching: true,
+    importCron: '0 5,13 * * *', importStartWindow: '07:00–08:00 and 15:00–16:00 SAST', afterCleanImportAndMatching: true,
     nextScheduledDate: nextManagementBriefingDate(now), scheduledPropertyIds: configs.map(item => item.propertyId), properties };
 }
 

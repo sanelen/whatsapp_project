@@ -16,7 +16,14 @@ export function scheduledImportDue(last: { startedAt: string; status?: string; s
   if (last?.status && (last.status !== 'completed' || last.summary.autoMatch?.failed !== 0)) return true;
   if (audit.failedOrPendingFiles || audit.entriesMissingPaymentReference || (period && audit.period !== period)) return true;
   if (!Number.isFinite(Date.parse(last.startedAt)) || !Number.isFinite(Date.parse(audit.checkedAt)) || Date.parse(audit.checkedAt) > now.getTime()) return true;
-  return southAfricaDate(new Date(audit.checkedAt)) !== southAfricaDate(now);
+  const today = southAfricaDate(now);
+  if (southAfricaDate(new Date(audit.checkedAt)) !== today) return true;
+  // Preserve the morning check (including a clean manual import that morning).
+  // At 15:00 SAST a new slot starts. A run listed before it cannot cover later
+  // arrivals merely by completing after it; replay the same billing window and
+  // let existing source/hash/transaction identity guards deduplicate it.
+  const afternoon = Date.parse(`${today}T15:00:00+02:00`);
+  return now.getTime() >= afternoon && Date.parse(last.startedAt) < afternoon;
 }
 
 /** Only proven out-of-window evidence is historical. Unknown dates fail closed. */
