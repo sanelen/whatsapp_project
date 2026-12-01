@@ -1192,7 +1192,7 @@ export async function readRoomManagerView(
 export async function readPropertyUnitsTable(
   propertyId: string,
   periodKey?: string,
-  options?: { currentDate?: Date }
+  options?: { currentDate?: Date; receiptId?: string }
 ): Promise<PropertyUnitsTable> {
   const admin = getSupabaseAdmin();
   const now = options?.currentDate ?? new Date();
@@ -1322,6 +1322,7 @@ export async function readPropertyUnitsTable(
   const priorReferences = (priorReferencesResult.data ?? []) as typeof references;
   const recentPeriodStartById = new Map<string, string>();
   let recentReferences: typeof references = [];
+  const ambiguousPending = new Set<string>();
   const rulesByUnit = new Map<string, UnitTableMatchRule[]>();
   for (const hint of hintsResult.data ?? []) {
     const key = hint.unit_id as string | null;
@@ -1345,7 +1346,7 @@ export async function readPropertyUnitsTable(
   const periodsByUnit = new Map<string, { id: string; expected_amount: number | string; status: string; is_blocked: boolean; due_date: string | null }>();
   if (unitIds.length > 0) {
     const recentWindowStart = shiftPeriodStart(monthStartDate, -5);
-    const [periodsResult, recentPeriodsResult] = await Promise.all([
+    const [periodsResult, recentPeriodsResult, pendingResult] = await Promise.all([
       admin
         .from('unit_payment_periods')
         .select('id,unit_id,expected_amount,status,is_blocked,due_date')
@@ -1358,7 +1359,25 @@ export async function readPropertyUnitsTable(
         .in('unit_id', unitIds)
         .gte('period_start', recentWindowStart)
         .lt('period_start', nextMonthDate),
+      // Pending work is not a six-month history window. Page every receipt and
+      // use its saved allocation, never its received/transaction date.
+      readAllRows((from, to) => {
+        const query = admin.from('payment_references')
+          .select('id,property_id,unit_id,unit_payment_period_id,bank_import_entry_id,reference,amount,received_at,transaction_at,signed_off,allocated_period:unit_payment_periods!unit_payment_period_id(period_start,unit_id)')
+          .eq('property_id', propertyId).not('unit_id', 'is', null).order('id').range(from, to);
+        // A stable receipt URL must also reopen a just-confirmed old source.
+        return options?.receiptId && /^[0-9a-f-]{36}$/i.test(options.receiptId)
+          ? query.or(`signed_off.eq.false,id.eq.${options.receiptId}`) : query.eq('signed_off', false);
+      }),
     ]);
+    if (pendingResult.error) throw new Error(`Failed to load pending room payments: ${pendingResult.error.message}`);
+    const pendingRows = pendingResult.data ?? [];
+    for (const pending of pendingRows) {
+      const allocation = pending.allocated_period as unknown as { period_start: string; unit_id: string } | null;
+      if (pending.unit_payment_period_id && allocation && allocation.unit_id === pending.unit_id) {
+        recentPeriodStartById.set(pending.unit_payment_period_id as string, allocation.period_start);
+      } else { ambiguousPending.add(pending.id as string); }
+    }
     const { data: periods, error: periodsError } = periodsResult;
     if (periodsError && periodsError.code !== '42P01') {
       throw new Error(`Failed to load unit payment periods: ${periodsError.message}`);
@@ -1372,18 +1391,17 @@ export async function readPropertyUnitsTable(
     for (const period of recentPeriodsResult.data ?? []) {
       recentPeriodStartById.set(period.id as string, period.period_start as string);
     }
-    const recentPeriodIds = Array.from(recentPeriodStartById.keys());
+    const recentPeriodIds = (recentPeriodsResult.data ?? []).map(item => item.id as string);
     if (recentPeriodIds.length > 0) {
-      const { data: recentRows, error: recentRowsError } = await admin
+      const recentRows = await readAllRows((from, to) => admin
         .from('payment_references')
         .select('id,property_id,unit_id,unit_payment_period_id,bank_import_entry_id,reference,amount,received_at,transaction_at,signed_off')
         .eq('property_id', propertyId)
-        .in('unit_payment_period_id', recentPeriodIds);
-      if (recentRowsError && !isMissingRelation(recentRowsError)) {
-        throw new Error(`Failed to load recent room payments: ${recentRowsError.message}`);
-      }
-      recentReferences = (recentRows ?? []) as typeof references;
+        .in('unit_payment_period_id', recentPeriodIds).order('id').range(from, to));
+      if (recentRows.error) throw new Error(`Failed to load recent room payments: ${recentRows.error.message}`);
+      recentReferences = (recentRows.data ?? []) as typeof references;
     }
+    recentReferences = [...new Map([...recentReferences, ...pendingRows].map(item => [item.id, item])).values()] as typeof references;
   }
 
   type UnitOccupancyRow = {
@@ -1790,7 +1808,7 @@ export async function readPropertyUnitsTable(
     const list = recentPaymentsByUnit.get(reference.unit_id) ?? [];
     list.push({
       id: reference.id,
-      periodStart: reference.unit_payment_period_id
+      periodStart: reference.unit_payment_period_id && !ambiguousPending.has(reference.id)
         ? recentPeriodStartById.get(reference.unit_payment_period_id) ?? null
         : null,
       reference: reference.reference,

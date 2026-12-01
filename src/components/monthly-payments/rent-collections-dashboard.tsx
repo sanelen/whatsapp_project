@@ -4,17 +4,17 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { RefreshCw, MessageCircle, ChevronDown } from 'lucide-react';
-import type { MonthlyPaymentsDashboardSnapshot } from '@/lib/monthly-payments';
+import type { MonthlyPaymentsDashboardSnapshot, PropertyUnitsTable } from '@/lib/monthly-payments';
 import { buildManagementSummary, managementWhatsAppUrl, rentCurrency, rentToReceive, overdueRentToReceive, sumRentBalances } from '@/lib/rent-collections';
 import { MonthlyPaymentsNavigation } from './monthly-payments-navigation';
 import { RoomPaymentReview } from './room-payment-review';
 import { ManagerBriefingAction } from './manager-briefing-action';
 
 type RoomFilter = 'all' | 'outstanding' | 'overdue' | 'pending';
-type Props = { dashboard: MonthlyPaymentsDashboardSnapshot; initialPeriod?: string; initialBuilding?: string; initialFilter?: string; initialUnitId?: string; initialReceiptId?: string; managerRecipientSuffix?: string };
+type Props = { initialTable?: PropertyUnitsTable | null; dashboard: MonthlyPaymentsDashboardSnapshot; initialPeriod?: string; initialBuilding?: string; initialFilter?: string; initialUnitId?: string; initialReceiptId?: string; managerRecipientSuffix?: string };
 const control = 'min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700';
 
-export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuilding, initialFilter, initialUnitId, initialReceiptId, managerRecipientSuffix }: Props) {
+export function RentCollectionsDashboard({ dashboard, initialTable, initialPeriod, initialBuilding, initialFilter, initialUnitId, initialReceiptId, managerRecipientSuffix }: Props) {
   const currentPeriod = dashboard.recentMonths.find(month => month.isCurrent)?.key ?? '';
   const [period, setPeriod] = useState(dashboard.recentMonths.some(month => month.key === initialPeriod) ? initialPeriod! : currentPeriod);
   const [building, setBuilding] = useState(dashboard.locations.some(location => location.id === initialBuilding) ? initialBuilding! : 'all');
@@ -75,7 +75,7 @@ export function RentCollectionsDashboard({ dashboard, initialPeriod, initialBuil
             <p className="text-sm text-slate-600">Need fresh payments? <Link href="/monthly-payments" className="font-semibold text-sky-800 underline underline-offset-4">Import on Overview</Link>, then refresh these balances.</p>
 
             {dashboard.setupState !== 'ready' ? <p role="status" className="rounded-lg bg-white p-5">{dashboard.setupState === 'missing_tables' ? 'Payments data is not available. Complete the payments setup before reviewing balances.' : 'No buildings yet. Add rooms to begin collecting rent.'}</p> : location ? <>
-              <RoomPaymentReview key={`${building}:${period}`} propertyId={building} period={period} initialUnitId={reviewUnit} initialReceiptId={initialReceiptId} refreshKey={isRefreshing} onRefresh={() => startRefresh(() => router.refresh())} />
+              <RoomPaymentReview key={`${building}:${period}`} propertyId={building} period={period} initialUnitId={reviewUnit} initialReceiptId={initialReceiptId} initialTable={initialTable} serverRefresh refreshKey={dashboard} onRefresh={() => startRefresh(() => router.refresh())} />
               {managerRecipientSuffix && month.isCurrent && <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="min-h-11 cursor-pointer text-sm font-semibold">Management briefing</summary><ManagerBriefingAction key={`${location.id}:${period}`} propertyId={location.id} propertyName={location.name} period={period} recipientSuffix={managerRecipientSuffix} /></details>}
             </> : <>
               <section aria-label="Rent totals" className="grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -36,3 +36,18 @@ export function allocationLabel(allocation: ReturnType<typeof paymentAllocation>
   if (!allocation) return 'Allocation unavailable';
   return [allocation.rent > 0 && `Rent ${rentCurrency(allocation.rent)}`, allocation.deposit > 0 && `Deposit ${rentCurrency(allocation.deposit)}`, allocation.credit > 0 && `Credit ${rentCurrency(allocation.credit)}`].filter(Boolean).join(' · ') || 'No amount allocated';
 }
+
+/** Historical work is grouped only by a recorded allocation, never a bank date. */
+export function olderReviewPayments(row: UnitTableRow, period: string) {
+  return [...new Map(row.recentPayments.filter(payment => !payment.signedOff && (!payment.periodStart || payment.periodStart.slice(0, 7) < period)).map(payment => [payment.id, payment])).values()]
+    .sort((a, b) => (a.periodStart ?? '9999').localeCompare(b.periodStart ?? '9999') || (a.transactionDate ?? '').localeCompare(b.transactionDate ?? '') || a.id.localeCompare(b.id));
+}
+export function roomReviewSummary(row: UnitTableRow, period: string) {
+  const rent = row.rentBalance ? roomReviewStatus(row.rentBalance, row.status === 'blocked') : 'Balance unavailable';
+  const pending = roomReviewPayments(row).filter(payment => !payment.signedOff).length;
+  const older = olderReviewPayments(row, period).length;
+  const deposit = row.depositReview;
+  const extra = [pending > 0 && `${pending} payments to check`, older > 0 && `${older} older payments to review`, deposit && deposit.pendingAmount > 0 && 'Deposit awaiting review', deposit && deposit.outstandingAmount !== null && deposit.outstandingAmount > 0 && 'Deposit outstanding', (!deposit || deposit.requiredAmount === null) && 'Deposit requirement not recorded'].filter(Boolean);
+  const complete = rent === 'Rent covered' && !pending && !older && !!deposit && deposit.requiredAmount !== null && deposit.outstandingAmount === 0 && deposit.pendingAmount === 0;
+  return { label: [rent, ...extra].join(' · '), complete };
+}
