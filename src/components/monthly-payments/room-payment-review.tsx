@@ -121,6 +121,7 @@ function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, 
     <section className="mt-5 border-t border-slate-200 pt-4" aria-label={`${row.label} payments`}>
       <h3 className="font-semibold">Payments for {table.periodLabel} <span className="text-sm font-normal text-slate-600">({payments.length})</span></h3>
       <p className="mt-1 text-xs text-slate-600">{payments.filter(payment => payment.signedOff).length} of {payments.length} confirmed · one sign-off per bank receipt, including splits.</p>
+      {payments.length === 1 && !selectedPayment && <button className={button + ' mt-3'} onClick={() => selectPayment(payments[0].id)}>Review current payment · {rentCurrency(payments[0].amount)}</button>}
       <PaymentSelector payments={payments} selectedId={selectedId} onSelect={selectPayment} />
       {payments.length > 1 && payments.filter(payment => payment.id !== selectedId).map(payment => <div key={payment.id} id={`payment-panel-${payment.id}`} role="tabpanel" aria-labelledby={`payment-tab-${payment.id}`} hidden />)}
       {selectedPayment && <div key={selectedPayment.id} id={`payment-panel-${selectedPayment.id}`} role={payments.length > 1 ? 'tabpanel' : undefined} aria-labelledby={payments.length > 1 ? `payment-tab-${selectedPayment.id}` : undefined} className="mt-3 rounded-xl border border-sky-200 bg-white p-3">
@@ -184,8 +185,9 @@ function HistoricalPayment({ receiptId, period, currentTable, unitId, correction
   const payment = row && roomReviewPayments(row).find(item => item.id === receiptId);
   if (!table) return <p role={error ? 'alert' : 'status'} className="mt-3 text-sm">{error || `Loading original ${period} allocation…`}{error && <button className={button} onClick={() => { setError(''); setRefresh(value => value + 1); }}>Retry</button>}</p>;
   if (!row || !payment) return <p role="alert" className="mt-3 text-sm">This receipt’s room or billing allocation changed. <a href={correctionHref} className="text-sky-800 underline">Review it in reconciliation</a>.</p>;
+  const originalCorrectionHref = `/monthly-payments/${table.propertyId}?${new URLSearchParams({ period: table.periodKey, unitId, returnTo: reviewReturnPath(currentTable.propertyId, currentTable.periodKey, unitId, receiptId) })}`;
   return <div className="mt-3"><p className="rounded-lg bg-sky-50 p-3 text-sm font-semibold text-sky-950">Original allocation: {table.periodLabel} · {row.label}. Confirmation stays in this billing month.</p>
-    <PaymentTile payment={payment} row={row} table={table} correctionHref={correctionHref} onRefresh={() => { setRefresh(value => value + 1); onRefresh(); }} revision={revision} nextPayment={nextPayment} onNext={onNext} onConfirmed={onConfirmed} />
+    <PaymentTile payment={payment} row={row} table={table} correctionHref={originalCorrectionHref} onRefresh={() => { setRefresh(value => value + 1); onRefresh(); }} revision={revision} nextPayment={nextPayment} onNext={onNext} onConfirmed={onConfirmed} />
   </div>;
 }
 
@@ -250,9 +252,9 @@ function PaymentTile({ payment, row, table, correctionHref, onRefresh, revision,
     <section aria-label="Payment proof" className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <h4 className="text-sm font-semibold">Proof preview</h4>
       {displayedPreview ? <button aria-label="Enlarge source image" className="mt-3 block w-full cursor-zoom-in rounded border border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => setEnlarged(true)}><img src={displayedPreview} alt={`Original PDF page ${metadata?.file?.page ?? 1} for payment ${payment.reference}`} className="h-auto w-full rounded object-contain object-top" /><span className="block p-2 text-xs font-semibold text-sky-800">Tap image to enlarge · full page available</span></button> :
-        <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Source image unavailable or incomplete. Open the original PDF to check the evidence.' : metadata?.file?.previewExpired && !temporary ? 'Saved image expired three months after import. The original PDF is retained.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
+        <div role="status" className="my-3 rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">{previewError ? 'Source image unavailable or incomplete. Open the original PDF to check the evidence.' : metadata?.file?.isPdf && metadata.file.previewExpired && !temporary ? 'Saved image expired three months after import. The original PDF is retained.' : metadata ? metadata.file?.isPdf ? 'Preparing the original document preview…' : metadata.file ? 'This source is not a PDF. No PDF preview is available.' : 'No source document is linked to this payment.' : error ? 'Evidence could not be loaded.' : 'Loading source evidence…'}</div>}
       {metadata?.file && <><p className="mt-2 break-all text-xs text-slate-600">{metadata.file.name}{metadata.file.isPdf ? ` · page ${metadata.file.page}` : ''}</p>{metadata.file.isPdf && <button className={button + ' mt-3 w-full'} onClick={() => setOriginal(true)}><FileText size={16} />View original PDF</button>}</>}
-      {metadata?.file?.previewExpired && !temporary && <button className={button + ' mt-2 w-full'} onClick={() => setTemporary(true)}>Generate temporary image</button>}
+      {metadata?.file?.isPdf && metadata.file.previewExpired && !temporary && <button className={button + ' mt-2 w-full'} onClick={() => setTemporary(true)}>Generate temporary image</button>}
       {previewError && <button className="mt-2 min-h-11 text-sm font-semibold text-sky-800 underline" onClick={() => { setPreviewError(false); setRetry(value => value+1); }}>Retry preview</button>}
     </section>
     <section className="min-w-0" aria-label="Payment allocation and confirmation">
