@@ -1,6 +1,6 @@
 begin;
 do $$
-declare org uuid; prop uuid; unit uuid; per uuid; first_ref uuid; topup uuid; deposit_ref uuid; version text; result jsonb; old_digest text;
+declare org uuid; prop uuid; unit uuid; per uuid; first_ref uuid; topup uuid; deposit_ref uuid; version text; result jsonb; old_digest text; older_per uuid; older_ref uuid; current_snapshot jsonb;
 begin
   select md5(jsonb_agg(to_jsonb(p) order by id)::text) into old_digest from public.payment_references p;
   insert into public.organizations(name) values('Isolated multiple receipt fixture') returning id into org;
@@ -23,8 +23,15 @@ begin
   assert (select count(*) from public.payment_match_events where unit_id=unit and event_type='signed_off')=3,'Receipts were not independently audited';
   begin perform public.confirm_reviewed_payment(topup,public.payment_review_version(topup),'fixture'); raise exception 'duplicate accepted'; exception when others then if sqlerrm='duplicate accepted' then raise; end if; end;
   assert (select count(*) from public.payment_match_events where unit_id=unit and event_type='signed_off')=3,'Duplicate audit written';
+  select to_jsonb(p) into current_snapshot from public.unit_payment_periods p where id=per;
+  insert into public.unit_payment_periods(unit_id,period_start,expected_amount,due_date) values(unit,'2024-01-01',2400,'2024-01-08') returning id into older_per;
+  insert into public.payment_references(organization_id,property_id,unit_id,unit_payment_period_id,reference,amount,received_at) values(org,prop,unit,older_per,'OLDER ALLOCATION RECENT RECEIPT',300,'2026-12-01') returning id into older_ref;
+  result:=public.confirm_reviewed_payment(older_ref,public.payment_review_version(older_ref),'isolated historical fixture');
+  assert (select signed_off and unit_payment_period_id=older_per from public.payment_references where id=older_ref),'Historical receipt allocation changed';
+  assert (select status from public.unit_payment_periods where id=older_per)='partial','Historical period was not updated';
+  assert current_snapshot=(select to_jsonb(p) from public.unit_payment_periods p where id=per),'Historical confirmation changed the current period';
   assert old_digest=(select md5(jsonb_agg(to_jsonb(p) order by id)::text) from public.payment_references p where organization_id<>org),'Existing receipts changed';
 end;
 $$;
 rollback;
-select 'Multiple instalments, independent deposit, stale sibling, duplicate and audit checks passed; fixtures rolled back' as result;
+select 'Multiple instalments, independent deposit, original-month confirmation, stale sibling, duplicate and audit checks passed; fixtures rolled back' as result;

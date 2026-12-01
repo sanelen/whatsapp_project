@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from './supabase';
 import { evidencePreviewKey } from './room-review';
-import { renderEvidencePreview, type PreviewImages } from './pdf-preview';
+import type { PreviewImages } from './pdf-preview';
 import { previewExpired } from './evidence-lifecycle';
 
 export class EvidenceError extends Error {
@@ -42,23 +42,23 @@ export async function paymentEvidenceMetadata(referenceId: string) {
   const admin = getSupabaseAdmin();
   const before = await admin.rpc('payment_review_version', { reference_id: referenceId });
   if (before.error) throw new EvidenceError('Payment review could not be refreshed. Try again.', 503);
-  const source = await resolvePaymentEvidence(referenceId);
-  const { reference, file } = source;
-  const [deposits, credits] = await Promise.all([
+  const [source, deposits, credits] = await Promise.all([
+    resolvePaymentEvidence(referenceId),
     admin.from('deposit_contributions').select('amount').eq('payment_reference_id', referenceId).is('reversed_at', null),
     admin.from('unit_credits').select('amount').eq('payment_reference_id', referenceId).is('reversed_at', null),
   ]);
+  const { reference, file } = source;
   if (deposits.error || credits.error) throw new EvidenceError('Payment allocation could not be loaded', 503);
   const deposit = (deposits.data ?? []).reduce((total, item) => total + Number(item.amount), 0);
   const credit = (credits.data ?? []).reduce((total, item) => total + Number(item.amount), 0);
-  let reviewVersion: string | null = null;
-  if (reference.unit_payment_period_id && reference.unit_id && !reference.signed_off) {
-    const result = await getSupabaseAdmin().rpc('payment_review_version', { reference_id: reference.id });
-    if (result.error) throw new EvidenceError('Payment review could not be refreshed. Try again.', 503);
-    if (result.data !== before.data) throw new EvidenceError('Payment changed while loading. Refresh the review.', 409);
-    reviewVersion = result.data;
-  }
-  const expiresAt = file ? await evidenceExpiry(file.id) : null;
+  const needsVersion = reference.unit_payment_period_id && reference.unit_id && !reference.signed_off;
+  const [after, expiresAt] = await Promise.all([
+    needsVersion ? admin.rpc('payment_review_version', { reference_id: reference.id }) : Promise.resolve(null),
+    file ? evidenceExpiry(file.id) : Promise.resolve(null),
+  ]);
+  if (after?.error) throw new EvidenceError('Payment review could not be refreshed. Try again.', 503);
+  if (after && after.data !== before.data) throw new EvidenceError('Payment changed while loading. Refresh the review.', 409);
+  const reviewVersion: string | null = after?.data ?? null;
   return {
     amount: Number(reference.amount), reference: reference.reference, allocation: { rent: Math.max(0, Number(reference.amount) - deposit - credit), deposit, credit },
     referenceId: reference.id, propertyId: reference.property_id, unitId: reference.unit_id, periodId: reference.unit_payment_period_id,
@@ -117,7 +117,7 @@ export async function paymentEvidenceBytes(referenceId: string, mode: 'preview' 
       const bytes = await originalBytes(source);
       const password = source.accountSuffix === '4079' ? process.env.BANK_STATEMENT_4079_PASSWORD : undefined;
       let images:PreviewImages;
-      try { images=await renderEvidencePreview(bytes,source.page,password); }
+      try { const { renderEvidencePreview } = await import('./pdf-preview'); images=await renderEvidencePreview(bytes,source.page,password); }
       catch { throw new EvidenceError('The source image is unavailable or incomplete. Open the original PDF to check this payment.',422); }
       // Recheck after rendering. Viewing/regeneration never resets the first-import expiry.
       if(!previewExpired(expiresAt)) {
