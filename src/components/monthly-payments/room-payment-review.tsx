@@ -107,6 +107,7 @@ function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, 
   return <div className="min-w-0 p-4 sm:p-5">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-slate-500">{table.propertyName} · {row.occupancy === 'occupied' ? 'Occupied' : 'Vacant'}</p><h2 className="mt-1 text-2xl font-semibold">{row.label}</h2>{row.depositLifecycle.tenantDisplayName && <p className="mt-1 text-sm text-slate-600">{row.depositLifecycle.tenantDisplayName}</p>}</div>
       <span className="rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">{balance ? roomReviewStatus(balance, row.status === 'blocked') : 'Balance unavailable'}</span></header>
+    {older.length > 0 && <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline" href={`#older-review-${row.unitId}`}>Older payments awaiting review ({older.length})</a>}
     {balance && <section className="mt-5" aria-label="Rent balance">
       <h3 className="text-sm font-semibold">Rent · {table.periodLabel}</h3>
       {balance.chargeMissing ? <p className="mt-2 text-sm text-amber-900">Rent charge not recorded. Review the room before requesting payment.</p> : <>
@@ -129,7 +130,7 @@ function RoomDetail({ row, table, initialReceiptId, onSelectReceipt, onRefresh, 
       {!payments.length && <div className="mt-4 rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-600"><p>{row.creditAppliedAmount > 0 ? 'This month includes applied credit. No bank receipt is matched to this room for this period.' : 'No payment is matched to this room for this billing month.'}</p><p className="mt-2">Missing evidence does not establish nonpayment.</p></div>}
       <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-800 underline" href={correctionHref}>Find or allocate another payment</a>
     </section>
-    <section className="mt-5 border-t border-slate-200 pt-4" aria-label="Older payments awaiting review">
+    <section id={`older-review-${row.unitId}`} className="mt-5 scroll-mt-4 border-t border-slate-200 pt-4" aria-label="Older payments awaiting review">
       <h3 className="font-semibold">Older payments awaiting review <span className="text-sm font-normal">({older.length})</span></h3>
       <p className="mt-1 text-xs text-slate-600">Grouped by allocated billing month. These receipts stay outside {table.periodLabel} rent totals.</p>
       {!history.length && <p className="mt-2 text-sm text-slate-600">No older pending receipts allocated to this room.</p>}
