@@ -81,6 +81,8 @@ is now the visual reference, not a separate competing plan.
 
 ## Full flow reviews
 
+- [Main-site lease signing — 8 December 2026](reviews/full-flow-review-2026-12-08-lease-signing.md) — staff navigation, versioned leases, ID/signatures, ended tenancy and the Units handover backlog.
+
 - [Morning and afternoon bank import — 1 December 2026](./reviews/full-flow-review-2026-12-01-afternoon-bank-import.md) — retain 07:00 and add 15:00 SAST with slot-aware clean-check suppression.
 
 - [Multiple room payments — 30 November 2026](./reviews/full-flow-review-2026-11-30-multiple-room-payments.md) — individual instalments, separate deposit ledger and independent protected review.

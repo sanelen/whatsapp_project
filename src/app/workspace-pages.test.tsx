@@ -23,7 +23,7 @@ test('protected staff hub exposes the three tools and logout after server-side a
   assert.match(source, /await requireUser\(\)/);
   assert.match(source, /href: '\/property-assistance'/);
   assert.match(source, /href: '\/monthly-payments'/);
-  assert.match(source, /href: '\/admin\/leases'/);
+  assert.match(source, /href: '\/admin'/);
   assert.match(source, /action="\/auth\/signout"/);
 });
 

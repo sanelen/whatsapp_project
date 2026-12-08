@@ -25,7 +25,7 @@ Approved product boundary after the 2026-07-17 production review:
   `/data-deletion` require no sign-in.
 - **Staff:** `/staff` is the protected hub and exposes exactly three destinations:
   Chatbox (`/property-assistance`), Payments (`/monthly-payments`), and Admin
-  (`/admin/leases`).
+  (`/admin` → `/admin/leases`).
 - **Authentication:** Google OAuth only, restricted by the server-side approved-email
   allowlist. No password login, public signup, or automatic account creation.
 - **Visual baseline:** the cloud/powder-blue field, translucent white panels, deep
@@ -339,3 +339,9 @@ source/transaction deduplication, one-running-job lock, manual sign-off and
 existing briefing delivery idempotency. No live import is required for release
 verification. Bank-balance redaction and alternate-account overrides are outside
 this schedule release, per the owner's final scope instruction.
+
+## Owner-promoted lease console — 8 December 2026
+
+**Implemented; production verification pending.** The main-site Admin console uses the existing approved staff Google session. Staff can list leases, create a separate tenancy, prefill an update from the latest version, optionally explain amendments, and share distinct new/update private signing links. Each signature records tenant full name, ID/passport and server signing time; updates require fresh signatures and retain signed history/PDFs. Staff countersign the tenant-signed version. Mark tenancy ended closes all its links and blocks further updates without deleting documents. Different tenants at the same unit have separate lease histories, including future-start leases.
+
+**Planned:** lease-based current/incoming/previous tenant selection and dated handover in Units. See [code research and acceptance criteria](requirements/LEASE-UNIT-OCCUPANCY.md). This release does not change financial occupancy, payments or deposits. See [release review](reviews/full-flow-review-2026-12-08-lease-signing.md).

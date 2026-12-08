@@ -43,3 +43,5 @@ blob-report/
 .vercel
 .env*
 /.swc
+.private/
+output/

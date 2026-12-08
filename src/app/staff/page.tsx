@@ -27,9 +27,9 @@ const staffDestinations: StaffDestination[] = [
     icon: Landmark,
   },
   {
-    href: '/admin/leases',
+    href: '/admin',
     title: 'Admin console',
-    description: 'Maintain property information and prepare controlled lease agreements for tenants.',
+    description: 'Manage lease agreements, updates, tenant signing links and signed copies.',
     eyebrow: 'Property administration',
     icon: Building2,
   },
