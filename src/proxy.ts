@@ -18,6 +18,10 @@ export function isPublicPath(pathname: string): boolean {
     pathname === '/terms' ||
     pathname === '/data-deletion' ||
     pathname === '/login' ||
+    pathname === '/sign' ||
+    pathname === '/sign/new' ||
+    pathname === '/sign/update' ||
+    pathname === '/api/lease-sign' ||
     pathname.startsWith('/go/') ||
     pathname.startsWith('/marketing/') ||
     pathname.startsWith('/auth/') ||
@@ -64,7 +68,10 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json(
         { error: user ? 'Forbidden' : 'Unauthorized' },
-        { status: user ? 403 : 401 }
+        { status: user ? 403 : 401, headers: {
+          'Cache-Control': 'private, no-store',
+          ...(process.env.VERCEL_GIT_COMMIT_SHA ? {'x-hamba-revision': process.env.VERCEL_GIT_COMMIT_SHA} : {}),
+        } }
       );
     }
     const loginUrl = new URL('/login', request.url);

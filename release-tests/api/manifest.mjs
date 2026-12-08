@@ -3,6 +3,9 @@
 const read = (route, shape, query = '') => ({ method: 'GET', route, shape, query, status: 200, mode: 'read', budgetMs: 15000 });
 const invalid = (method, route, error) => ({ method, route, body: {}, status: 400, error, mode: 'validation', budgetMs: 15000, limitation: 'Valid mutations and persistence are not exercised against tenant records.' });
 export const cases = [
+  ...['GET','POST'].map(method => ({method,route:'/api/lease-admin',...(method==='POST'?{body:{}}:{}),status:401,error:'Unauthorized',mode:'validation',budgetMs:15000,limitation:'Lease administration requires the ordinary approved staff session; release credentials cannot read or mutate agreements.'})),
+  {method:'GET',route:'/api/lease-sign',status:410,error:'unavailable',mode:'validation',budgetMs:15000,limitation:'Token denial only; valid signing is verified with isolated fictional fixtures.'},
+  {method:'POST',route:'/api/lease-sign',body:{},status:403,error:'Same-origin',mode:'validation',budgetMs:15000,limitation:'Rejects originless submissions; valid signing is verified separately.'},
   { method: 'GET', route: '/api/monthly-payments/evidence', status: 401, error: 'Unauthorized', mode: 'validation', budgetMs: 15000, limitation: 'Release credentials cannot export private evidence; staff viewer is checked separately.' },
   { method: 'GET', route: '/api/monthly-payments/room-review', status: 401, error: 'Unauthorized', mode: 'validation', budgetMs: 15000, limitation: 'Room review requires an ordinary staff session.' },
   { method: 'GET', route: '/api/monthly-payments/evidence-maintenance', status: 401, error: 'Unauthorized', mode: 'validation', budgetMs: 15000, limitation: 'Room review requires an ordinary staff session.' },

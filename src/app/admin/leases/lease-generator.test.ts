@@ -44,7 +44,7 @@ test('signature-ready leases require both tenant first name and surname', () => 
 });
 
 test('all generated leases exclude shared kitchens and charge for lost keys and tenant-caused damage', () => {
-  const page = readFileSync('src/app/admin/leases/page.tsx', 'utf8');
+  const page = readFileSync('src/components/leases/lease-document.tsx', 'utf8');
   assert.match(page, /No shared kitchen is provided/);
   assert.match(page, /Lost or damaged keys and access devices will be replaced at the tenant/);
   assert.match(page, /fully liable for the reasonable, documented repair/);

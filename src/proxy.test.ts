@@ -14,6 +14,15 @@ test('Meta can reach only the exact WhatsApp webhook API without a user session'
   assert.equal(isPublicPath('/go/quarry-heights'), true);
   assert.equal(isPublicPath('/go/quarry-heights-photos'), true);
   assert.equal(isPublicPath('/staff'), false);
+  assert.equal(isPublicPath('/admin'), false);
+  assert.equal(isPublicPath('/admin/leases'), false);
+  assert.equal(isPublicPath('/api/lease-admin'), false);
+  assert.equal(isPublicPath('/sign'), true);
+  assert.equal(isPublicPath('/sign/new'), true);
+  assert.equal(isPublicPath('/sign/update'), true);
+  assert.equal(isPublicPath('/sign/anything'), false);
+  assert.equal(isPublicPath('/api/lease-sign'), true);
+  assert.equal(isPublicPath('/api/lease-sign/anything'), false);
   assert.equal(isPublicPath('/api/whatsapp/webhook'), true);
   assert.equal(isPublicPath('/api/whatsapp/flows/waiting-list'), true);
   assert.equal(isPublicPath('/api/whatsapp/flows/waiting-list/anything'), false);

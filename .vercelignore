@@ -11,3 +11,8 @@ node_modules
 playwright-report
 test-results
 *.log
+
+.private
+output
+e2e
+.serena
